@@ -90,6 +90,8 @@ export function normalizeAviationWeather(metar, taf, fetchedAt = new Date().toIS
     from: new Date(period.timeFrom * 1000).toISOString(),
     to: new Date(period.timeTo * 1000).toISOString(),
     summary: periodSummary(period),
+    windDirection: typeof period.wdir === "number" ? period.wdir : null,
+    windSpeedKt: period.wspd ?? 0,
     windShift: windShift(forecasts[index - 1], period),
     lowVisibility: lowVisibility(period.visib),
     storms: storms(period),
@@ -106,6 +108,12 @@ export function normalizeAviationWeather(metar, taf, fetchedAt = new Date().toIS
     windDirection: typeof metar.wdir === "number" ? metar.wdir : null,
     windSpeedKt: metar.wspd ?? 0,
     windGustKt: metar.wgst ?? null,
+    rawMetar: metar.rawOb ?? "",
+    rawTaf: taf?.rawTAF ?? "",
+    temperatureC: typeof metar.temp === "number" ? metar.temp : null,
+    dewpointC: typeof metar.dewp === "number" ? metar.dewp : null,
+    altimeterHg: typeof metar.altim === "number" ? metar.altim : null,
+    weather: metar.wxString ?? "",
     periods,
   };
 }
@@ -142,6 +150,96 @@ async function fetchFresh() {
   memory = { savedAt: Date.now(), report };
   writeDisk(report);
   return report;
+}
+
+const REGION_IDS = ["KMCI", "KDEN", "KSTL", "KOMA", "KMDW"];
+const regionCacheFile = join(dirname(fileURLToPath(import.meta.url)), "../data/runtime/weather-region.json");
+let regionMemory = null;
+
+function observationStale(iso) {
+  const time = Date.parse(iso ?? "");
+  if (!Number.isFinite(time)) return true;
+  return Date.now() - time > 90 * 60 * 1000;
+}
+
+function metarReport(metar) {
+  const snap = stationSnapshot(metar);
+  if (!snap) return null;
+  return {
+    ...snap,
+    rawMetar: metar.rawOb ?? "",
+    observedAt: metar.reportTime ?? "",
+    temperatureC: typeof metar.temp === "number" ? metar.temp : null,
+    dewpointC: typeof metar.dewp === "number" ? metar.dewp : null,
+    altimeterHg: typeof metar.altim === "number" ? metar.altim : null,
+    weather: metar.wxString ?? "",
+    observationStale: observationStale(metar.reportTime),
+  };
+}
+
+function tafReport(taf) {
+  if (!taf) return null;
+  const forecasts = taf.fcsts ?? [];
+  return {
+    station: taf.icaoId ?? "",
+    rawTaf: taf.rawTAF ?? "",
+    issuedAt: taf.issueTime ?? null,
+    periods: forecasts.map((period, index) => ({
+      from: new Date(period.timeFrom * 1000).toISOString(),
+      to: new Date(period.timeTo * 1000).toISOString(),
+      summary: periodSummary(period),
+      windDirection: typeof period.wdir === "number" ? period.wdir : null,
+      windSpeedKt: period.wspd ?? 0,
+      windShift: windShift(forecasts[index - 1], period),
+      lowVisibility: lowVisibility(period.visib),
+      storms: storms(period),
+    })),
+  };
+}
+
+function readRegionDisk() {
+  try {
+    return JSON.parse(readFileSync(regionCacheFile, "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+async function fetchRegion() {
+  const headers = { "User-Agent": USER_AGENT, Accept: "application/json" };
+  const ids = REGION_IDS.join(",");
+  const [metarRes, tafRes] = await Promise.all([
+    fetch(`https://aviationweather.gov/api/data/metar?ids=${ids}&format=json`, { headers }),
+    fetch(`https://aviationweather.gov/api/data/taf?ids=KMCI,KDEN&format=json`, { headers }),
+  ]);
+  if (!metarRes.ok) throw new Error(`Aviation Weather Center returned ${metarRes.status}`);
+  const metars = await metarRes.json();
+  const tafs = tafRes.ok ? await tafRes.json() : [];
+  if (!Array.isArray(metars) || metars.length === 0) throw new Error("No METAR observations were returned.");
+  const report = {
+    source: "NOAA Aviation Weather Center",
+    stale: false,
+    fetchedAt: new Date().toISOString(),
+    stations: metars.map(metarReport).filter(Boolean),
+    tafs: (Array.isArray(tafs) ? tafs : []).map(tafReport).filter(Boolean),
+  };
+  regionMemory = { savedAt: Date.now(), report };
+  if (!process.env.VITEST) {
+    mkdirSync(dirname(regionCacheFile), { recursive: true });
+    writeFileSync(regionCacheFile, JSON.stringify(report), "utf8");
+  }
+  return report;
+}
+
+export async function getRegionalWeather({ refresh = false } = {}) {
+  if (!refresh && regionMemory && Date.now() - regionMemory.savedAt < CACHE_MS) return regionMemory.report;
+  try {
+    return await fetchRegion();
+  } catch (error) {
+    const last = regionMemory?.report ?? readRegionDisk();
+    if (!last) throw error;
+    return { ...last, stale: true, error: error instanceof Error ? error.message : "weather_unavailable" };
+  }
 }
 
 export async function getKmciWeather() {

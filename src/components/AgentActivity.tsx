@@ -68,13 +68,17 @@ function AgentCard({
   );
 }
 
-export function AgentActivity({ snapshot }: { snapshot: DemoSnapshot }) {
+export function AgentActivity({ snapshot, embedded = false }: { snapshot: DemoSnapshot; embedded?: boolean }) {
   const orchestratorEntry = AGENT_ROSTER.find((entry) => entry.id === "orchestrator");
 
   return (
-    <section id="agents" className="card card--panel" aria-labelledby="agents-heading">
-      <h2 id="agents-heading">Agentic workforce</h2>
-      <p className="lede">{liveAgentCount()}</p>
+    <section id="agents" className={embedded ? "ops-act-supervise" : "card card--panel"} aria-labelledby="agents-heading">
+      <h2 id="agents-heading">{embedded ? "Tasks and results" : "Agentic workforce"}</h2>
+      <p className="lede">
+        {embedded
+          ? "What each agent is doing and what it already returned. Execution history lists tool calls, inputs, and outputs."
+          : liveAgentCount()}
+      </p>
 
       <article className="orchestrator-banner" aria-label="Orchestrator status">
         <div>

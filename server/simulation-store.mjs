@@ -64,6 +64,11 @@ function restorePersistedSession() {
       rejected: Boolean(raw.gateConflict?.rejected),
     };
     if (raw.scenarioMinute == null) raw.scenarioMinute = Array.isArray(raw.activity) ? raw.activity.length : 0;
+    if (!Array.isArray(raw.weatherNotes)) raw.weatherNotes = [];
+    if (!raw.alertDesk || typeof raw.alertDesk !== "object") raw.alertDesk = {};
+    if (!Array.isArray(raw.manualTasks)) raw.manualTasks = [];
+    if (!raw.taskDesk || typeof raw.taskDesk !== "object") raw.taskDesk = {};
+    if (!Array.isArray(raw.passengerMessages)) raw.passengerMessages = [];
     sessions.set(raw.sessionId, raw);
   } catch {
     /* first run, or an unreadable file */
@@ -193,6 +198,11 @@ function createSessionState() {
       { id: "signage", status: "open" },
       { id: "ramp", status: "open" },
     ],
+    weatherNotes: [],
+    alertDesk: {},
+    manualTasks: [],
+    taskDesk: {},
+    passengerMessages: [],
     tokens: new Map(),
     activity: [],
   };
@@ -218,6 +228,11 @@ function publicState(session) {
       hasToken: session.tokens.has(p.id),
     })),
     stationTasks: session.stationTasks,
+    weatherNotes: session.weatherNotes ?? [],
+    alertDesk: session.alertDesk ?? {},
+    manualTasks: session.manualTasks ?? [],
+    taskDesk: session.taskDesk ?? {},
+    passengerMessages: session.passengerMessages ?? [],
     activity: session.activity,
   };
 }
@@ -252,6 +267,311 @@ export function completeStationTask(sessionId, taskId) {
         ? "Ramp crew briefed"
         : taskId;
   addActivity(session, "Station Ops completed task", label, "Station Ops");
+  broadcast(session);
+  return publicState(session);
+}
+
+export function recordWeatherNote(sessionId, note) {
+  const session = sessions.get(sessionId);
+  if (!session) return null;
+  if (!Array.isArray(session.weatherNotes)) session.weatherNotes = [];
+  const summary = String(note?.summary ?? "").trim().slice(0, 240);
+  const station = String(note?.station ?? "").trim().slice(0, 8);
+  const source = note?.source === "live" ? "live" : "scenario";
+  if (!summary || !station) return publicState(session);
+  const existing = session.weatherNotes.find(
+    (item) => item.summary === summary && item.station === station && item.source === source,
+  );
+  if (existing) return publicState(session);
+  session.weatherNotes.unshift({
+    id: `wx-${session.revision}`,
+    at: nowIso(),
+    clock: scenarioClock(session),
+    source,
+    station,
+    summary,
+  });
+  addActivity(session, "Weather note published", `${station} · ${summary}`, "Dispatch", false);
+  broadcast(session);
+  return publicState(session);
+}
+
+const ALERT_DEPARTMENTS = ["Dispatch", "Station Ops", "Customer Service"];
+
+function deskRecord(session, alertId) {
+  if (!session.alertDesk || typeof session.alertDesk !== "object") session.alertDesk = {};
+  if (!session.alertDesk[alertId]) {
+    session.alertDesk[alertId] = { notes: [], notified: [] };
+  }
+  const record = session.alertDesk[alertId];
+  if (!Array.isArray(record.notes)) record.notes = [];
+  if (!Array.isArray(record.notified)) record.notified = [];
+  return record;
+}
+
+export function updateAlertDesk(sessionId, body) {
+  const session = sessions.get(sessionId);
+  if (!session) return null;
+  const alertId = String(body?.alertId ?? "").trim();
+  const action = String(body?.action ?? "");
+  if (!/^[a-z0-9-]{1,48}$/.test(alertId)) return publicState(session);
+  const actor = ALERT_DEPARTMENTS.includes(body?.actor) ? body.actor : "Dispatch";
+  const record = deskRecord(session, alertId);
+  const clock = scenarioClock(session);
+
+  if (action === "acknowledge") {
+    if (!record.acknowledged) {
+      record.acknowledged = { at: nowIso(), clock, actor };
+      addActivity(session, "Alert acknowledged", `${alertId} · ${actor}`, actor, false);
+    }
+  } else if (action === "assign") {
+    const assignee = String(body?.assignee ?? "");
+    if (!ALERT_DEPARTMENTS.includes(assignee)) return publicState(session);
+    record.assignee = assignee;
+    addActivity(session, "Alert assigned", `${alertId} · ${assignee}`, actor, false);
+  } else if (action === "escalate") {
+    if (!record.escalated) {
+      record.escalated = { at: nowIso(), clock, actor };
+      addActivity(session, "Alert escalated", `${alertId} · supervisor requested, no response is loaded`, actor, false);
+    }
+  } else if (action === "note") {
+    const text = String(body?.text ?? "").trim().slice(0, 240);
+    if (!text) return publicState(session);
+    record.notes.unshift({ id: `note-${session.revision}`, at: nowIso(), clock, actor, text });
+    addActivity(session, "Alert note added", `${alertId} · ${text}`, actor, false);
+  } else if (action === "notify") {
+    const department = String(body?.department ?? "");
+    if (!ALERT_DEPARTMENTS.includes(department)) return publicState(session);
+    record.notified.unshift({ department, at: nowIso(), clock });
+    addActivity(session, "Department notified", `${alertId} · ${department}`, actor, false);
+  } else if (action === "analyze") {
+    const findings = Array.isArray(body?.findings) ? body.findings.slice(0, 4) : [];
+    const clean = findings
+      .map((item) => ({
+        agent: String(item?.agent ?? "").slice(0, 48),
+        text: String(item?.text ?? "").slice(0, 400),
+      }))
+      .filter((item) => item.agent && item.text);
+    if (clean.length === 0) return publicState(session);
+    addActivity(session, "Alert analyzed", `${alertId} · reading from the live session`, actor, false);
+    record.analysis = { at: nowIso(), revision: session.revision, findings: clean };
+    persistSession(session);
+  } else if (action === "file") {
+    if (!alertId.startsWith("weather-") || record.filed) return publicState(session);
+    record.filed = { at: nowIso(), clock, actor };
+    addActivity(session, "Weather notice filed", `${alertId} · does not change a flight`, actor, false);
+  } else if (action === "reopen") {
+    if (!record.filed) return publicState(session);
+    delete record.filed;
+    addActivity(session, "Weather notice reopened", alertId, actor, false);
+  } else {
+    return publicState(session);
+  }
+
+  broadcast(session);
+  return publicState(session);
+}
+
+function taskRecord(session, taskId) {
+  if (!session.taskDesk || typeof session.taskDesk !== "object") session.taskDesk = {};
+  if (!session.taskDesk[taskId]) session.taskDesk[taskId] = { notes: [], checks: [] };
+  const record = session.taskDesk[taskId];
+  if (!Array.isArray(record.notes)) record.notes = [];
+  if (!Array.isArray(record.checks)) record.checks = [];
+  return record;
+}
+
+const TASK_IDS = new Set(["monitor-c14", "approve-c19", "signage", "ramp", "relocate-sw412"]);
+const PRIORITIES = new Set(["high", "normal", "low"]);
+const RAMP_CHECKS = new Set(["destination", "crew", "equipment-reminder"]);
+
+export function updateTaskDesk(sessionId, body) {
+  const session = sessions.get(sessionId);
+  if (!session) return null;
+  if (!Array.isArray(session.manualTasks)) session.manualTasks = [];
+  const action = String(body?.action ?? "");
+  const actor = ALERT_DEPARTMENTS.includes(body?.actor) ? body.actor : "Station Ops";
+  const clock = scenarioClock(session);
+  const taskId = String(body?.taskId ?? "").trim();
+
+  if (action === "create") {
+    const title = String(body?.title ?? "").trim().slice(0, 80);
+    const flight = body?.flight === "SW 412" || body?.flight === "SW 2847" ? body.flight : "";
+    const department = ALERT_DEPARTMENTS.includes(body?.department) ? body.department : "Station Ops";
+    if (!title) return publicState(session);
+    const duplicate = session.manualTasks.some((item) => item.status === "open" && item.title === title && item.flight === flight);
+    if (duplicate) return publicState(session);
+    const id = `manual-${session.revision}`;
+    session.manualTasks.unshift({
+      id,
+      title,
+      flight,
+      gate: String(body?.gate ?? "").trim().slice(0, 8),
+      department,
+      status: "open",
+    });
+    addActivity(session, "Desk task created", `${id} · ${title}`, actor, false);
+    broadcast(session);
+    return publicState(session);
+  }
+
+  const manual = session.manualTasks.find((item) => item.id === taskId);
+  if (!TASK_IDS.has(taskId) && !manual) return publicState(session);
+  if (!/^[a-z0-9-]{1,48}$/.test(taskId)) return publicState(session);
+  const record = taskRecord(session, taskId);
+
+  if (action === "start") {
+    if (taskId === "relocate-sw412" || record.blocker || record.started) return publicState(session);
+    record.started = { at: nowIso(), clock, actor };
+    addActivity(session, "Task started", `${taskId} · ${actor}`, actor, false);
+  } else if (action === "assign") {
+    const assignee = String(body?.assignee ?? "");
+    if (!ALERT_DEPARTMENTS.includes(assignee)) return publicState(session);
+    record.assignee = assignee;
+    addActivity(session, "Task assigned", `${taskId} · ${assignee}`, actor, false);
+  } else if (action === "priority") {
+    const priority = String(body?.priority ?? "");
+    if (!PRIORITIES.has(priority)) return publicState(session);
+    record.priority = priority;
+    addActivity(session, "Task priority set", `${taskId} · ${priority}`, actor, false);
+  } else if (action === "deadline") {
+    const deadline = String(body?.deadline ?? "").trim().slice(0, 16);
+    if (!deadline) return publicState(session);
+    record.deadline = deadline;
+    addActivity(session, "Task deadline set", `${taskId} · ${deadline}`, actor, false);
+  } else if (action === "note" || action === "evidence") {
+    const text = String(body?.text ?? "").trim().slice(0, 240);
+    if (!text) return publicState(session);
+    record.notes.unshift({ id: `task-note-${session.revision}`, at: nowIso(), clock, actor, text, kind: action === "evidence" ? "evidence" : "note" });
+    addActivity(session, action === "evidence" ? "Task evidence recorded" : "Task note added", `${taskId} · ${text}`, actor, false);
+  } else if (action === "block") {
+    const text = String(body?.text ?? "").trim().slice(0, 240);
+    if (!text || record.blocker) return publicState(session);
+    record.blocker = { at: nowIso(), clock, actor, text };
+    addActivity(session, "Task blocker reported", `${taskId} · ${text}`, actor, false);
+  } else if (action === "unblock") {
+    if (!record.blocker) return publicState(session);
+    delete record.blocker;
+    addActivity(session, "Task blocker cleared", taskId, actor, false);
+  } else if (action === "check") {
+    const check = String(body?.check ?? "");
+    if (taskId !== "ramp" || !RAMP_CHECKS.has(check) || record.checks.includes(check)) return publicState(session);
+    record.checks.push(check);
+    addActivity(session, "Briefing check recorded", `${check} · does not verify equipment`, actor, false);
+  } else if (action === "analyze") {
+    const findings = Array.isArray(body?.findings) ? body.findings.slice(0, 4) : [];
+    const clean = findings
+      .map((item) => ({ agent: String(item?.agent ?? "").slice(0, 48), text: String(item?.text ?? "").slice(0, 400) }))
+      .filter((item) => item.agent && item.text);
+    if (clean.length === 0) return publicState(session);
+    addActivity(session, "Task assistance requested", `${taskId} · reading from the live session`, actor, false);
+    record.analysis = { at: nowIso(), revision: session.revision, findings: clean };
+    persistSession(session);
+  } else if (action === "close") {
+    if (!manual || manual.status === "done" || record.blocker) return publicState(session);
+    manual.status = "done";
+    addActivity(session, "Desk task closed", `${taskId} · does not move an aircraft or change a gate`, actor, false);
+  } else if (action === "edit") {
+    const title = String(body?.title ?? "").trim().slice(0, 80);
+    if (!manual || !title || manual.status === "done") return publicState(session);
+    manual.title = title;
+    addActivity(session, "Desk task edited", `${taskId} · ${title}`, actor, false);
+  } else {
+    return publicState(session);
+  }
+
+  broadcast(session);
+  return publicState(session);
+}
+
+const MESSAGE_TEMPLATES = new Set(["gate", "delay", "boarding", "rebooking", "assistance", "custom"]);
+
+export function updatePassengerMessages(sessionId, body) {
+  const session = sessions.get(sessionId);
+  if (!session) return null;
+  if (!Array.isArray(session.passengerMessages)) session.passengerMessages = [];
+  if (body?.actor !== "Customer Service") return publicState(session);
+  const action = String(body?.action ?? "");
+  const clock = scenarioClock(session);
+  const title = String(body?.title ?? "").trim().slice(0, 48);
+  const text = String(body?.body ?? "").trim().slice(0, 240);
+  const template = MESSAGE_TEMPLATES.has(body?.template) ? body.template : "custom";
+  const requested = Array.isArray(body?.passengerIds) ? body.passengerIds.map((id) => String(id)).slice(0, 12) : [];
+
+  if (action === "draft") {
+    if (!title || !text) return publicState(session);
+    session.passengerMessages.unshift({
+      id: `msg-${session.revision}`,
+      status: "draft",
+      template,
+      title,
+      body: text,
+      passengerIds: requested,
+      flight: "SW 412",
+      clock,
+      actor: "Customer Service",
+      deliveredIds: [],
+      failedIds: [],
+    });
+    addActivity(session, "Message draft saved", `${title} · not sent`, "Customer Service", false);
+    broadcast(session);
+    return publicState(session);
+  }
+
+  const deliver = (ids) => {
+    const deliveredIds = [];
+    const failedIds = [];
+    for (const id of ids) {
+      const passenger = session.passengers.find((item) => item.id === id);
+      if (!passenger) {
+        failedIds.push(id);
+        continue;
+      }
+      if (template === "rebooking") {
+        if (passenger.persona !== "misconnect" || passenger.offerStatus) continue;
+        passenger.offer = { flight: "SW 918", route: "MCI → LAS (via DEN)", departs: "17:40", gate: "B6", seat: "12D" };
+        passenger.offerStatus = "offered";
+        const notice = "New flight option sent to passenger device.";
+        if (!passenger.alerts.includes(notice)) passenger.alerts.unshift(notice);
+        deliveredIds.push(id);
+        continue;
+      }
+      if (passenger.alerts.includes(text)) continue;
+      passenger.alerts.unshift(text);
+      deliveredIds.push(id);
+    }
+    return { deliveredIds, failedIds };
+  };
+
+  if (action === "retry") {
+    const existing = session.passengerMessages.find((item) => item.id === body?.messageId && item.status === "sent");
+    if (!existing || existing.failedIds.length === 0) return publicState(session);
+    const result = deliver(existing.failedIds);
+    existing.deliveredIds = [...new Set([...existing.deliveredIds, ...result.deliveredIds])];
+    existing.failedIds = result.failedIds;
+    if (result.deliveredIds.length === 0) return publicState(session);
+    addActivity(session, "Passenger message retried", `${existing.title} · ${result.deliveredIds.length} delivered`, "Customer Service", false);
+    broadcast(session);
+    return publicState(session);
+  }
+
+  if (action !== "publish" || !title || !text || requested.length === 0) return publicState(session);
+  const result = deliver(requested);
+  if (result.deliveredIds.length === 0 && result.failedIds.length === 0) return publicState(session);
+  session.passengerMessages.unshift({
+    id: `msg-${session.revision}`,
+    status: "sent",
+    template,
+    title,
+    body: text,
+    passengerIds: requested,
+    flight: "SW 412",
+    clock,
+    actor: "Customer Service",
+    deliveredIds: result.deliveredIds,
+    failedIds: result.failedIds,
+  });
+  addActivity(session, "Passenger message published", `${title} · ${result.deliveredIds.length} delivered`, "Customer Service", false);
   broadcast(session);
   return publicState(session);
 }

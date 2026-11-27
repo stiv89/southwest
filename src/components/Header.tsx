@@ -36,18 +36,24 @@ export function Header({
 
   return (
     <header className="desk-bar">
-      <div className="desk-bar-side">
-        <h1>MCI Operations Desk</h1>
-        <p>{DESK_ROLE[role]}</p>
+      <div className="desk-brand">
+        <span className="desk-mark">MCI</span>
+        <span className="desk-sep" aria-hidden="true" />
+        <div>
+          <p className="desk-kicker">Southwest / Operations Control</p>
+          <h1>{DESK_ROLE[role]}</h1>
+        </div>
       </div>
-      <p className={`desk-bar-status tone-${status.tone}`}>
-        <span className="desk-bar-dot" aria-hidden="true" />
-        <span data-testid="status-indicator">{status.label}</span>
-        <span aria-hidden="true">·</span>
-        <time data-testid="simulated-time">{clock}</time>
-        <small>(Simulated)</small>
-      </p>
       <div className="desk-bar-side desk-bar-side--end">
+        <p className={`desk-bar-status tone-${status.tone}`}>
+          <span className="desk-bar-dot" aria-hidden="true" />
+          <span data-testid="status-indicator">{status.label}</span>
+        </p>
+        <span className="desk-sep" aria-hidden="true" />
+        <time className="desk-clock" data-testid="simulated-time">
+          {clock}
+          <small>SIM</small>
+        </time>
         <button
           type="button"
           className="passenger-demo-btn"

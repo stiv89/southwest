@@ -4,13 +4,13 @@ import { DecisionPanel } from "./components/DecisionPanel";
 import { AffectedPassengers } from "./components/dept/AffectedPassengers";
 import { Alerts } from "./components/dept/Alerts";
 import { FlightWatch } from "./components/dept/FlightWatch";
+import { FlightRecordModal, type FlightPanelId } from "./components/dept/FlightRecordModal";
 import { Weather } from "./components/dept/Weather";
 import { GateMap } from "./components/dept/GateMap";
 import { StationTasks } from "./components/dept/StationTasks";
 import { Header } from "./components/Header";
 import { Messages } from "./components/dept/Messages";
 import { Rebooking } from "./components/dept/Rebooking";
-import { ScenarioStrip } from "./components/ScenarioStrip";
 import { PassengerDemoModal } from "./components/PassengerDemoModal";
 import { RoleSwitchOverlay } from "./components/RoleSwitchOverlay";
 import { Sidebar } from "./components/Sidebar";
@@ -77,6 +77,19 @@ export function App() {
   const prevPhaseRef = useRef(snapshot.phase);
   const sim = useSimulationSession();
   const [watchFocus, setWatchFocus] = useState<RampSelection | null>(null);
+  const [panelFlight, setPanelFlight] = useState<FlightPanelId | null>(null);
+  const [locateRequest, setLocateRequest] = useState<{ id: FlightPanelId; token: number } | null>(null);
+
+  function openFlightPanel(id: FlightPanelId) {
+    setPanelFlight(id);
+    setWatchFocus({ kind: "flight", id });
+  }
+
+  function locateFlight(id: FlightPanelId) {
+    setWatchFocus({ kind: "flight", id });
+    setLocateRequest({ id, token: Date.now() });
+    navigate("flight-watch");
+  }
   const [deskPrefs, setDeskPrefs] = useState<DeskPreferences>(() => loadDeskPreferences());
   const [settingsOpen, setSettingsOpen] = useState(false);
   const pulseNav = useCallback((id: string) => {
@@ -122,6 +135,11 @@ export function App() {
     else if (next === "decided") navigate(DEFAULT_SCREEN[role]);
   }, [snapshot.phase, navigate, role]);
 
+  function publishDelay() {
+    setSimBusy(true);
+    void sim.simulateDelay().finally(() => setSimBusy(false));
+  }
+
   function renderScreen() {
     if (!sim.state) {
       return (
@@ -138,37 +156,44 @@ export function App() {
             state={sim.state}
             onApproveGateChange={() => void sim.approveGateChange()}
             onRejectGateChange={() => void sim.rejectGateChange()}
+            onOpenFlight={openFlightPanel}
           />
         );
       case "tasks":
         return (
           <StationTasks
             state={sim.state}
+            role={role}
             onCompleteTask={(taskId) => void sim.completeStationTask(taskId)}
+            onApproveGate={() => void sim.approveGateChange()}
+            onRejectGate={() => void sim.rejectGateChange()}
+            onOpenFlight={openFlightPanel}
+            onDesk={(body) => sim.updateTaskDesk(body)}
           />
         );
       case "flight-watch":
         return (
           <FlightWatch
             state={sim.state}
-            busy={simBusy}
+            role={role}
             initialSelection={watchFocus}
-            onSimulateDelay={() => {
-              setSimBusy(true);
-              void sim.simulateDelay().finally(() => setSimBusy(false));
-            }}
+            actionBusy={simBusy}
+            onPublishDelay={publishDelay}
+            onApproveGate={() => void sim.approveGateChange()}
+            onRejectGate={() => void sim.rejectGateChange()}
+            onCompleteTask={(taskId) => void sim.completeStationTask(taskId)}
+            onOfferFlight={(id) => void sim.offerNewFlight(id)}
+            onOpenFlight={openFlightPanel}
+            locateRequest={locateRequest}
           />
         );
       case "weather":
         return (
           <Weather
             state={sim.state}
-            onOpenFlightWatch={(flightId) => {
-              if (flightId === "sw2847" || flightId === "sw412") {
-                setWatchFocus({ kind: "flight", id: flightId });
-              }
-              navigate("flight-watch");
-            }}
+            role={role}
+            onOpenFlight={openFlightPanel}
+            onRecordWeatherNote={(note) => sim.recordWeatherNote(note)}
           />
         );
       case "alerts":
@@ -176,23 +201,40 @@ export function App() {
           <Alerts
             state={sim.state}
             role={role}
-            onOpenFlightWatch={() => {
-              setWatchFocus({ kind: "flight", id: "sw412" });
-              navigate("flight-watch");
-            }}
-            onReviewGateChange={() => navigate("gate-map")}
+            onOpenFlight={openFlightPanel}
+            onApproveGate={() => sim.approveGateChange()}
+            onRejectGate={() => sim.rejectGateChange()}
+            onCompleteTask={(taskId) => sim.completeStationTask(taskId)}
+            onOfferFlight={(passengerId) => sim.offerNewFlight(passengerId)}
+            onDesk={(body) => sim.updateAlertDesk(body)}
           />
         );
       case "affected-passengers":
         return (
-          <AffectedPassengers state={sim.state} onOfferNewFlight={(id) => void sim.offerNewFlight(id)} />
+          <AffectedPassengers state={sim.state} role={role} onOfferNewFlight={(id) => void sim.offerNewFlight(id)} />
         );
       case "rebooking":
-        return <Rebooking state={sim.state} onOfferNewFlight={(id) => void sim.offerNewFlight(id)} />;
+        return <Rebooking state={sim.state} role={role} onOfferNewFlight={(id) => void sim.offerNewFlight(id)} />;
       case "messages":
-        return <Messages state={sim.state} />;
+        return <Messages state={sim.state} role={role} onDesk={(body) => sim.updatePassengerMessages(body)} />;
       case "activity":
-        return <SimulationActivity events={sim.state.activity} snapshot={snapshot} />;
+        return (
+          <SimulationActivity
+            events={sim.state.activity}
+            state={sim.state}
+            snapshot={snapshot}
+            onReviewRecommendation={() => {
+              if (role === "station-ops") navigate("gate-map");
+              else if (role === "customer-service") navigate("affected-passengers");
+              else {
+                openFlightPanel("sw412");
+                navigate("flight-watch");
+              }
+            }}
+            onOpenAlerts={() => navigate("alerts")}
+            onRetry={() => void runAgentsFrom(snapshot)}
+          />
+        );
       case "decision":
         return (
           <DecisionPanel
@@ -338,7 +380,6 @@ export function App() {
             simulation={sim.state}
             onOpenPassengerDemo={() => setPassengerDemoOpen(true)}
           />
-          <ScenarioStrip model={model} simulation={sim.state} />
         </div>
         <div className="dashboard-frame">
           <main className="screen-stage" aria-live="polite">
@@ -346,7 +387,7 @@ export function App() {
           </main>
         </div>
         <p className="desk-footnote">
-          Classroom simulation. Not a dispatch or safety system. No live FAA, airport, airline, weather, or passenger data.
+          Classroom simulation. Not a dispatch or safety system. Live weather is observational. No live airline or passenger operations.
         </p>
       </div>
       <FloatingScenarioDock
@@ -355,16 +396,38 @@ export function App() {
         model={model}
         running={snapshot.phase === "running"}
         deskMode={deskMode}
+        delayApplied={sim.state?.flights.some((flight) => flight.id === "sw2847" && flight.delayApplied) ?? false}
+        delayBusy={simBusy}
+        onSimulateDelay={publishDelay}
         onDeskMode={onDeskModeChange}
         onReset={onResetDemo}
         intakeMessages={intakeMessages}
         intakeBusy={intakeBusy}
         onSendIntake={(text) => void onSendIntake(text)}
       />
+      {sim.state && panelFlight ? (
+        <FlightRecordModal
+          flightId={panelFlight}
+          state={sim.state}
+          role={role}
+          busy={simBusy}
+          onClose={() => setPanelFlight(null)}
+          onChangeFlight={openFlightPanel}
+          onLocate={locateFlight}
+          onPublishDelay={publishDelay}
+          onApproveGate={() => void sim.approveGateChange()}
+          onRejectGate={() => void sim.rejectGateChange()}
+          onCompleteTask={(taskId) => void sim.completeStationTask(taskId)}
+          onOfferFlight={(id) => void sim.offerNewFlight(id)}
+        />
+      ) : null}
       <PassengerDemoModal
         open={passengerDemoOpen}
         onClose={() => setPassengerDemoOpen(false)}
         url={sim.passengerUrl}
+        delayApplied={sim.state?.flights.some((flight) => flight.id === "sw2847" && flight.delayApplied) ?? false}
+        delayBusy={simBusy}
+        onSimulateDelay={publishDelay}
       />
       <DeskSettingsModal
         open={settingsOpen}

@@ -94,10 +94,12 @@ export function GateMap({
   state,
   onApproveGateChange,
   onRejectGateChange,
+  onOpenFlight,
 }: {
   state: SimulationState;
   onApproveGateChange: () => void;
   onRejectGateChange: () => void;
+  onOpenFlight: (id: "sw412" | "sw2847") => void;
 }) {
   const { gateConflict, flights } = state;
   const departure = flights.find((flight) => flight.id === "sw412");
@@ -177,6 +179,7 @@ export function GateMap({
             onSelect={(next) => {
               setSelection(next);
               setFrameToken((value) => value + 1);
+              if (next?.kind === "flight") onOpenFlight(next.id);
             }}
           />
         </div>
@@ -230,7 +233,7 @@ export function GateMap({
           )}
 
           {!gateConflict.detected ? (
-            <p className="source-line">No gate conflict yet. Dispatch can simulate inbound delay to trigger overlap.</p>
+            <p className="source-line">No gate conflict yet. Simulate the inbound delay in Ops to open the C14 overlap.</p>
           ) : null}
         </aside>
       </div>

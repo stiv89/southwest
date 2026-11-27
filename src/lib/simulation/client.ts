@@ -123,6 +123,11 @@ export function useSimulationSession() {
     rejectGateChange: () => post("/api/simulation/reject-gate", {}),
     offerNewFlight: (passengerId: string) => post("/api/simulation/offer", { passengerId }),
     completeStationTask: (taskId: string) => post("/api/simulation/complete-task", { taskId }),
+    recordWeatherNote: (note: { source: "scenario" | "live"; station: string; summary: string }) =>
+      post("/api/simulation/weather-note", note),
+    updateAlertDesk: (body: Record<string, unknown>) => post("/api/simulation/alert-desk", body),
+    updateTaskDesk: (body: Record<string, unknown>) => post("/api/simulation/task-desk", body),
+    updatePassengerMessages: (body: Record<string, unknown>) => post("/api/simulation/passenger-message", body),
     passengerUrl: state
       ? `${phoneOrigin}/passenger?session=${encodeURIComponent(state.sessionId)}`
       : null,

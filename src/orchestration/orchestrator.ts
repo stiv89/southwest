@@ -421,6 +421,103 @@ async function play(
   return { snapshot: current, result: step.value };
 }
 
+export interface WeatherReviewInput {
+  source: "scenario" | "live";
+  station: string;
+  observedLabel: string;
+  currentWind: string;
+  nextWind: string | null;
+  nextAt: string | null;
+  relation: string;
+  flags: { windShift: boolean; lowVisibility: boolean; storms: boolean };
+  flights: { flight: string; when: string }[];
+}
+
+export interface WeatherFinding {
+  agent: "Orchestrator" | "Aircraft & Route Planning" | "Compliance / Safety";
+  text: string;
+}
+
+export interface WeatherReview {
+  impactConfirmed: false;
+  recommendation: null;
+  summary: string;
+  findings: WeatherFinding[];
+}
+
+/** Coordinates the weather reading. It does not run the ground-stop sequence or clear a flight. */
+export function reviewWeatherImpact(input: WeatherReviewInput): WeatherReview {
+  const flightLine = input.flights.map((flight) => `${flight.flight} ${flight.when}`).join("; ");
+  const flagText = [
+    input.flags.windShift ? "a wind shift" : "",
+    input.flags.lowVisibility ? "low visibility" : "",
+    input.flags.storms ? "thunderstorms" : "",
+  ].filter(Boolean);
+  const sourceLabel = input.source === "live" ? "Live observation" : "Scenario clock";
+  const change =
+    input.nextWind && input.nextAt
+      ? `The next loaded change is ${input.nextWind} at ${input.nextAt}.`
+      : "No further change is present in the loaded weather.";
+  const flags =
+    input.source === "scenario"
+      ? input.nextWind
+        ? "The scripted change belongs to the classroom timeline, not a forecast flag."
+        : "No further scripted change is loaded."
+      : flagText.length
+        ? `The loaded forecast flags ${flagText.join(", ")}.`
+        : "No wind-shift, low-visibility, or thunderstorm flag is set on the selected period.";
+  const summary =
+    input.nextWind && input.nextAt
+      ? `${input.station} ${input.currentWind} now, ${input.nextWind} at ${input.nextAt}. No confirmed weather impact on the classroom flights.`
+      : `${input.station} ${input.currentWind}. No further loaded change, and no confirmed weather impact on the classroom flights.`;
+
+  return {
+    impactConfirmed: false,
+    recommendation: null,
+    summary,
+    findings: [
+      {
+        agent: "Orchestrator",
+        text: `${sourceLabel} ${input.observedLabel}. ${input.station} wind is ${input.currentWind}. ${change} ${input.relation}`,
+      },
+      {
+        agent: "Aircraft & Route Planning",
+        text: flightLine
+          ? `${flightLine}. ${flags} This reading does not treat an existing delay or gate change as weather.`
+          : "No classroom flight is loaded.",
+      },
+      {
+        agent: "Compliance / Safety",
+        text: "No weather clearance, delay, or gate change is produced. Operational changes stay on Flight Watch and still need human approval.",
+      },
+    ],
+  };
+}
+
+export interface OperationalReviewInput {
+  title: string;
+  specialist: "Aircraft & Route Planning" | "Customer Service" | "Scheduling" | "Communications" | "Compliance / Safety";
+  facts: string[];
+  close: string;
+}
+
+/** Consolidates facts already on the alert. It does not start the ground-stop sequence. */
+export function reviewOperationalAlert(input: OperationalReviewInput): { findings: { agent: string; text: string }[] } {
+  const facts = input.facts.filter(Boolean).join(" ");
+  return {
+    findings: [
+      {
+        agent: "Orchestrator",
+        text: `${input.title}. ${facts} ${input.close}`,
+      },
+      {
+        agent: input.specialist,
+        text: facts || "No additional fact is loaded for this alert.",
+      },
+    ],
+  };
+}
+
 export async function runAgents(start: DemoSnapshot, options: RunOptions = {}): Promise<DemoSnapshot> {
   const now = options.now ?? (() => new Date().toISOString());
   const delayMs = options.stepDelayMs ?? 0;

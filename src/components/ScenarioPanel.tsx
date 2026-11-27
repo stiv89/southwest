@@ -11,9 +11,15 @@ const DOCK_PILLS: { id: DeskMode; pill: string }[] = [
 export function ScenarioDockPills({
   deskMode,
   onDeskMode,
+  delayApplied = false,
+  delayBusy = false,
+  onSimulateDelay,
 }: {
   deskMode: DeskMode;
   onDeskMode: (mode: DeskMode) => void;
+  delayApplied?: boolean;
+  delayBusy?: boolean;
+  onSimulateDelay?: () => void;
 }) {
   return (
     <div className="scenario-dock-setup" data-testid="scenario-setup">
@@ -32,6 +38,22 @@ export function ScenarioDockPills({
             {mode.pill}
           </button>
         ))}
+        {onSimulateDelay ? (
+          <button
+            type="button"
+            className={
+              delayApplied
+                ? "scenario-pick scenario-pick--pill is-active"
+                : "scenario-pick scenario-pick--pill"
+            }
+            aria-pressed={delayApplied}
+            disabled={delayApplied || delayBusy}
+            data-testid="simulate-delay-ops"
+            onClick={onSimulateDelay}
+          >
+            {delayBusy ? "Publishing…" : delayApplied ? "Delay published" : "Simulate delay"}
+          </button>
+        ) : null}
       </div>
     </div>
   );

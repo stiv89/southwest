@@ -246,7 +246,7 @@ export function buildRegionalTraffic(state: SimulationState): RegionalFlight[] {
       const gate = outbound.gate;
       return {
         ...flight,
-        groundLabel: outbound.status.includes("Boarding") ? `Boarding · ${gate}` : `On gate · ${gate}`,
+        groundLabel: state.gateConflict.approved ? "On stand C14 · assigned to C19" : `On stand ${gate}`,
         status: outbound.status.split(" ·")[0] ?? "Boarding",
         route: outbound.route,
       };

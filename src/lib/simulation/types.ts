@@ -77,6 +77,68 @@ export interface StationTaskRecord {
   status: "open" | "done";
 }
 
+export interface WeatherNote {
+  id: string;
+  at: string;
+  clock?: string;
+  source: "scenario" | "live";
+  station: string;
+  summary: string;
+}
+
+export interface AlertDeskRecord {
+  acknowledged?: { at: string; clock?: string; actor: string };
+  assignee?: string;
+  escalated?: { at: string; clock?: string; actor: string };
+  notes: { id: string; at: string; clock?: string; actor: string; text: string }[];
+  notified: { department: string; at: string; clock?: string }[];
+  analysis?: { at: string; revision: number; findings: { agent: string; text: string }[] };
+  filed?: { at: string; clock?: string; actor: string };
+}
+
+export interface TaskNote {
+  id: string;
+  at: string;
+  clock?: string;
+  actor: string;
+  text: string;
+  kind?: "note" | "evidence";
+}
+
+export interface TaskDeskRecord {
+  assignee?: string;
+  priority?: "high" | "normal" | "low";
+  deadline?: string;
+  started?: { at: string; clock?: string; actor: string };
+  blocker?: { at: string; clock?: string; actor: string; text: string };
+  notes: TaskNote[];
+  checks: string[];
+  analysis?: { at: string; revision: number; findings: { agent: string; text: string }[] };
+}
+
+export interface ManualTask {
+  id: string;
+  title: string;
+  flight: string;
+  gate: string;
+  department: string;
+  status: "open" | "done";
+}
+
+export interface PassengerMessage {
+  id: string;
+  status: "draft" | "sent";
+  template: string;
+  title: string;
+  body: string;
+  passengerIds: string[];
+  flight: string;
+  clock?: string;
+  actor?: string;
+  deliveredIds: string[];
+  failedIds: string[];
+}
+
 export interface SimulationState {
   sessionId: string;
   revision: number;
@@ -87,4 +149,9 @@ export interface SimulationState {
   passengers: DemoPassenger[];
   stationTasks: StationTaskRecord[];
   activity: SimulationActivityEvent[];
+  weatherNotes?: WeatherNote[];
+  alertDesk?: Record<string, AlertDeskRecord>;
+  taskDesk?: Record<string, TaskDeskRecord>;
+  manualTasks?: ManualTask[];
+  passengerMessages?: PassengerMessage[];
 }

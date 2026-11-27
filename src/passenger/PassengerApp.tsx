@@ -57,6 +57,34 @@ function usePassengerSession(sessionId: string) {
   return { passenger, token, error, setPassenger };
 }
 
+const CITIES: Record<string, string> = {
+  MCI: "Kansas City",
+  DEN: "Denver",
+  PHX: "Phoenix",
+  DAL: "Dallas",
+  LAS: "Las Vegas",
+  STL: "St. Louis",
+  BNA: "Nashville",
+  MDW: "Chicago",
+  AUS: "Austin",
+  OMA: "Omaha",
+};
+
+function splitRoute(route: string) {
+  const [from = "", to = ""] = route.split("→").map((part) => part.trim());
+  return { from, to };
+}
+
+function barcodeWidths(seed: string) {
+  let hash = 0;
+  for (const char of seed) hash = (hash * 33 + char.charCodeAt(0)) >>> 0;
+  return Array.from({ length: 42 }, (_, index) => {
+    const bit = (hash >> (index % 24)) & 1;
+    const extra = (hash >> ((index * 3) % 16)) & 1;
+    return bit + extra + 1;
+  });
+}
+
 function TerminalDirections({ fromGate, toGate }: { fromGate: string; toGate: string }) {
   return (
     <div className="wallet-directions" aria-label={`Walking route from ${fromGate} to ${toGate}`}>
@@ -84,6 +112,8 @@ export function PassengerApp() {
 
   const banner = passenger?.alerts[0] ?? null;
   const prevGate = useMemo(() => (passenger?.gate === "C19" ? "C14" : null), [passenger?.gate]);
+  const route = passenger ? splitRoute(passenger.route) : { from: "", to: "" };
+  const bars = passenger ? barcodeWidths(`${passenger.id}-${passenger.seat}-${passenger.gate}`) : [];
 
   async function onAcceptOffer() {
     if (!token || !sessionId) return;
@@ -115,7 +145,7 @@ export function PassengerApp() {
   return (
     <main className="passenger-shell">
       <header className="passenger-top">
-        <img src="/brand/southwest-logo.jpg" alt="Southwest" className="passenger-logo" />
+        <span className="passenger-wallet-kicker">Wallet</span>
         <span className="passenger-demo-tag">Classroom demo</span>
       </header>
 
@@ -125,45 +155,80 @@ export function PassengerApp() {
         </div>
       ) : null}
 
-      <article className="wallet-pass" data-testid="boarding-pass">
-        <div className="wallet-pass-top">
-          <span>{passenger.route}</span>
-          <strong>{passenger.flight}</strong>
-        </div>
-        <p className="wallet-gate-label">Gate</p>
-        <p className="wallet-gate" data-testid="wallet-gate">
-          {passenger.gate}
-        </p>
-        <dl className="wallet-facts">
-          <div>
-            <dt>Passenger</dt>
-            <dd>{passenger.name}</dd>
+      <div className="wallet-stage">
+        <article className="wallet-pass" data-testid="boarding-pass">
+          <header className="wallet-pass-head">
+            <img src="/brand/southwest-logo.jpg" alt="Southwest" className="wallet-logo" />
+            <div className="wallet-head-flight">
+              <span>Flight</span>
+              <strong>{passenger.flight}</strong>
+            </div>
+          </header>
+          <div className="wallet-body">
+            <div className="wallet-cities">
+              <div>
+                <strong>{route.from}</strong>
+                <span>{CITIES[route.from] ?? "Origin"}</span>
+              </div>
+              <span className="wallet-route-mark" aria-hidden="true">
+                <svg viewBox="0 0 64 24" className="wallet-route-svg">
+                  <path d="M2 14h36" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                  <path d="M34 8l10 6-10 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+                </svg>
+              </span>
+              <div className="is-end">
+                <strong>{route.to}</strong>
+                <span>{CITIES[route.to] ?? "Destination"}</span>
+              </div>
+            </div>
+            <div className="wallet-primary">
+              <div>
+                <span>Gate</span>
+                <strong key={passenger.gate} className="wallet-gate" data-testid="wallet-gate">
+                  {passenger.gate}
+                </strong>
+              </div>
+              <div className="is-end">
+                <span>Seat</span>
+                <strong className="wallet-seat">{passenger.seat}</strong>
+              </div>
+            </div>
+            <dl className="wallet-facts">
+              <div>
+                <dt>Passenger</dt>
+                <dd>{passenger.name}</dd>
+              </div>
+              <div>
+                <dt>Group</dt>
+                <dd>{passenger.boardingGroup}</dd>
+              </div>
+              <div>
+                <dt>Boarding ends</dt>
+                <dd>{passenger.boardingEnds}</dd>
+              </div>
+            </dl>
+            {passenger.connection && !passenger.connection.missed ? (
+              <section className="wallet-connection">
+                <h2>Connection</h2>
+                <p>
+                  {passenger.connection.flight} · departs {passenger.connection.departs}
+                </p>
+                <p>
+                  Gate {passenger.connection.gate} · ~{passenger.connection.walkMinutes} min walk
+                </p>
+              </section>
+            ) : null}
           </div>
-          <div>
-            <dt>Seat</dt>
-            <dd>{passenger.seat}</dd>
+          <div className="wallet-stub">
+            <div className="wallet-barcode" aria-hidden="true">
+              {bars.map((width, index) => (
+                <span key={index} style={{ width }} />
+              ))}
+            </div>
+            <p>SOUTHWEST · {passenger.flight.replace(" ", "")} · {passenger.seat}</p>
           </div>
-          <div>
-            <dt>Group</dt>
-            <dd>{passenger.boardingGroup}</dd>
-          </div>
-          <div>
-            <dt>Boarding ends</dt>
-            <dd>{passenger.boardingEnds}</dd>
-          </div>
-        </dl>
-        {passenger.connection && !passenger.connection.missed ? (
-          <section className="wallet-connection">
-            <h2>Connection</h2>
-            <p>
-              {passenger.connection.flight} · departs {passenger.connection.departs}
-            </p>
-            <p>
-              Gate {passenger.connection.gate} · ~{passenger.connection.walkMinutes} min walk
-            </p>
-          </section>
-        ) : null}
-      </article>
+        </article>
+      </div>
 
       {passenger.persona === "terminal" && prevGate ? (
         <button type="button" className="btn btn-primary wallet-btn" onClick={() => setShowDirections((v) => !v)}>

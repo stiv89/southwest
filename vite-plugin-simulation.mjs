@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import os from "node:os";
 import { join } from "node:path";
-import { getKmciWeather } from "./server/weather-kmci.mjs";
+import { getKmciWeather, getRegionalWeather } from "./server/weather-kmci.mjs";
 import {
   approveGateChange,
   rejectGateChange,
@@ -14,6 +14,10 @@ import {
   subscribeSse,
   acceptOffer,
   completeStationTask,
+  recordWeatherNote,
+  updateAlertDesk,
+  updateTaskDesk,
+  updatePassengerMessages,
 } from "./server/simulation-store.mjs";
 
 function readBody(req) {
@@ -133,6 +137,15 @@ export function simulationApiPlugin() {
       const url = new URL(req.url, "http://localhost");
 
       try {
+        if (url.pathname === "/api/weather/region" && req.method === "GET") {
+          try {
+            return sendJson(res, 200, await getRegionalWeather({ refresh: url.searchParams.get("refresh") === "1" }));
+          } catch (error) {
+            return sendJson(res, 503, {
+              error: error instanceof Error ? error.message : "weather_unavailable",
+            });
+          }
+        }
         if (url.pathname === "/api/weather/kmci" && req.method === "GET") {
           try {
             return sendJson(res, 200, await getKmciWeather());
@@ -222,6 +235,34 @@ export function simulationApiPlugin() {
           const result = acceptOffer(body.sessionId, body.token);
           if (result.error && !result.state) return sendJson(res, 400, result);
           return sendJson(res, 200, result);
+        }
+
+        if (url.pathname === "/api/simulation/passenger-message" && req.method === "POST") {
+          const body = await readBody(req);
+          const state = updatePassengerMessages(body.sessionId, body);
+          if (!state) return sendJson(res, 404, { error: "not_found" });
+          return sendJson(res, 200, state);
+        }
+
+        if (url.pathname === "/api/simulation/task-desk" && req.method === "POST") {
+          const body = await readBody(req);
+          const state = updateTaskDesk(body.sessionId, body);
+          if (!state) return sendJson(res, 404, { error: "not_found" });
+          return sendJson(res, 200, state);
+        }
+
+        if (url.pathname === "/api/simulation/alert-desk" && req.method === "POST") {
+          const body = await readBody(req);
+          const state = updateAlertDesk(body.sessionId, body);
+          if (!state) return sendJson(res, 404, { error: "not_found" });
+          return sendJson(res, 200, state);
+        }
+
+        if (url.pathname === "/api/simulation/weather-note" && req.method === "POST") {
+          const body = await readBody(req);
+          const state = recordWeatherNote(body.sessionId, body);
+          if (!state) return sendJson(res, 404, { error: "not_found" });
+          return sendJson(res, 200, state);
         }
 
         if (url.pathname === "/api/simulation/complete-task" && req.method === "POST") {

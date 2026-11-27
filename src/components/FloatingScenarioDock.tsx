@@ -67,6 +67,9 @@ export function FloatingScenarioDock({
   intakeMessages,
   intakeBusy,
   onSendIntake,
+  delayApplied,
+  delayBusy,
+  onSimulateDelay,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -78,6 +81,9 @@ export function FloatingScenarioDock({
   intakeMessages: IntakeMessage[];
   intakeBusy: boolean;
   onSendIntake: (text: string) => void;
+  delayApplied: boolean;
+  delayBusy: boolean;
+  onSimulateDelay: () => void;
 }) {
   const [draft, setDraft] = useState("");
   const [inputFocused, setInputFocused] = useState(false);
@@ -202,7 +208,13 @@ export function FloatingScenarioDock({
             <h3 id="setup-heading" className="visually-hidden">
               Scenario demo
             </h3>
-            <ScenarioDockPills deskMode={deskMode} onDeskMode={onDeskMode} />
+            <ScenarioDockPills
+              deskMode={deskMode}
+              onDeskMode={onDeskMode}
+              delayApplied={delayApplied}
+              delayBusy={delayBusy}
+              onSimulateDelay={onSimulateDelay}
+            />
             {running ? <IntelligenceOrb size="sm" label="Agents working" className="scenario-dock-ai-status" /> : null}
           </section>
 
