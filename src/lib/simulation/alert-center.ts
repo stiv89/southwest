@@ -297,6 +297,15 @@ export function buildOperationalAlerts(state: SimulationState): OperationalAlert
   return alerts;
 }
 
+export function attentionCount(state: SimulationState, role: "station-ops" | "dispatch" | "customer-service") {
+  return buildOperationalAlerts(state).filter((alert) => {
+    if (presentedLifecycle(alert, state.alertDesk?.[alert.id]) === "resolved") return false;
+    if (role === "customer-service") return alert.category === "passenger";
+    if (role === "station-ops") return alert.category === "gate" || alert.category === "coordination";
+    return true;
+  }).length;
+}
+
 export function presentedLifecycle(alert: OperationalAlert, desk?: AlertDeskRecord): AlertLifecycle {
   if (alert.fileable && desk?.filed) return "resolved";
   return alert.lifecycle;

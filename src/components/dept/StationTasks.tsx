@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { buildGroundTasks, incidentProgress, type GroundTask, type TaskKind, type TaskStatus } from "../../lib/simulation/task-center";
 import type { SimulationState } from "../../lib/simulation/types";
 import { ROLE_LABEL, type DemoRole } from "../../lib/shared-case";
@@ -38,6 +38,7 @@ export function StationTasks({
   onRejectGate,
   onOpenFlight,
   onDesk,
+  focusTaskId = null,
 }: {
   state: SimulationState;
   role: DemoRole;
@@ -46,6 +47,7 @@ export function StationTasks({
   onRejectGate: () => void;
   onOpenFlight: (flightId: "sw412" | "sw2847") => void;
   onDesk: (body: Record<string, unknown>) => void;
+  focusTaskId?: string | null;
 }) {
   const tasks = useMemo(() => buildGroundTasks(state), [state]);
   const progress = incidentProgress(tasks);
@@ -63,6 +65,16 @@ export function StationTasks({
   const [blocker, setBlocker] = useState("");
   const [deadline, setDeadline] = useState("");
   const [editTitle, setEditTitle] = useState("");
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [doneOpen, setDoneOpen] = useState(false);
+  const [armed, setArmed] = useState<string | null>(null);
+  useEffect(() => {
+    if (!focusTaskId) return;
+    setSelectedId(focusTaskId);
+    const target = tasks.find((task) => task.id === focusTaskId);
+    if (target?.status === "completed") setDoneOpen(true);
+  }, [focusTaskId, tasks]);
   const selected = tasks.find((task) => task.id === selectedId) ?? tasks[0];
   const desk = selected ? state.taskDesk?.[selected.id] : undefined;
   const counts = {
@@ -81,6 +93,15 @@ export function StationTasks({
     if (!needle) return true;
     return `${task.title} ${task.code} ${task.flight} ${task.gate} ${task.department}`.toLowerCase().includes(needle);
   });
+  const activeTasks = visible.filter((task) => task.status !== "completed");
+  const doneTasks = visible.filter((task) => task.status === "completed");
+  const filterChips = [
+    flight !== "all" ? { id: "flight", label: flight, clear: () => setFlight("all") } : null,
+    gate !== "all" ? { id: "gate", label: gate, clear: () => setGate("all") } : null,
+    department !== "all" ? { id: "department", label: department, clear: () => setDepartment("all") } : null,
+    priority !== "all" ? { id: "priority", label: priority || "Priority not set", clear: () => setPriority("all") } : null,
+  ].filter((chip): chip is { id: string; label: string; clear: () => void } => Boolean(chip));
+  const progressPct = progress.total ? Math.round((progress.completed / progress.total) * 100) : 0;
   const stationBlock = roleBlock(role, "station");
   const gateBlock = roleBlock(role, "gate");
   const departure = state.flights.find((item) => item.id === "sw412");
@@ -107,74 +128,118 @@ export function StationTasks({
     onDesk({ taskId: task.id, action: "analyze", actor: ROLE_LABEL[role], findings: reading.findings });
   }
 
+  function confirmThen(key: string, run: () => void) {
+    if (armed === key) {
+      setArmed(null);
+      run();
+      return;
+    }
+    setArmed(key);
+  }
+
+  function selectTask(id: string) {
+    setSelectedId(id);
+    setMenuOpen(false);
+    setArmed(null);
+    setCreating(false);
+  }
+
+  const summary = desk?.analysis?.findings[0]?.text ?? "";
+  const stale = Boolean(desk?.analysis && desk.analysis.revision !== state.revision);
+
   return (
     <section className="page-screen gt-screen" aria-labelledby="station-tasks-heading" data-testid="station-tasks">
       <header className="fw-head">
         <div>
-          <h2 id="station-tasks-heading">Ground operations tasks</h2>
+          <h2 id="station-tasks-heading">Ground operations</h2>
           <p>MCI · Station Operations</p>
         </div>
-        <button type="button" onClick={() => setCreating((value) => !value)}>New task</button>
+        <button type="button" className="gt-new" onClick={() => { setCreating((value) => !value); setMenuOpen(false); }}>+ New task</button>
       </header>
-      <div className="ac-kpis">
+      <div className="gt-metrics">
         {(["ready", "progress", "blocked", "completed"] as const).map((status) => (
-          <button key={status} type="button" className={metric === status ? "ac-kpi is-on" : "ac-kpi"} aria-pressed={metric === status} onClick={() => setMetric(metric === status ? "all" : status)}>
-            <strong>{pad(counts[status])}</strong>
+          <button key={status} type="button" className={metric === status ? "is-on" : ""} aria-pressed={metric === status} onClick={() => setMetric(metric === status ? "all" : status)}>
             <span>{STATUS_LABEL[status]}</span>
+            <strong>{pad(counts[status])}</strong>
           </button>
         ))}
       </div>
-      <article className="oa-card">
-        <h3>Task progress</h3>
-        <p>{progress.completed} of {progress.total} completed</p>
-        <p className="wx-source">{state.gateConflict.detected ? "SW 412 · Gate reassignment incident" : "No gate incident is open."}</p>
-      </article>
-      {creating ? (
-        <form className="oa-card gt-create" onSubmit={(event) => { event.preventDefault(); onDesk({ action: "create", actor: ROLE_LABEL[role], ...draft }); setCreating(false); setDraft({ ...draft, title: "" }); }}>
-          <input aria-label="Task title" placeholder="Task title" value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} />
-          <select aria-label="Task flight" value={draft.flight} onChange={(event) => setDraft({ ...draft, flight: event.target.value })}>
-            <option value="">No flight</option>
-            <option>SW 412</option>
-            <option>SW 2847</option>
-          </select>
-          <input aria-label="Task gate" placeholder="Gate" value={draft.gate} onChange={(event) => setDraft({ ...draft, gate: event.target.value })} />
-          <select aria-label="Task department" value={draft.department} onChange={(event) => setDraft({ ...draft, department: event.target.value })}>
-            {DEPARTMENTS.map((item) => <option key={item}>{item}</option>)}
-          </select>
-          <button type="submit" disabled={!draft.title.trim()}>Create task</button>
-        </form>
-      ) : null}
-      <div className="oa-filters">
-        <input aria-label="Search tasks" placeholder="Search tasks" value={query} onChange={(event) => setQuery(event.target.value)} />
-        <label>Flight<select value={flight} onChange={(event) => setFlight(event.target.value)}><option value="all">All</option><option>SW 412</option><option>SW 2847</option></select></label>
-        <label>Gate<select value={gate} onChange={(event) => setGate(event.target.value)}><option value="all">All</option><option>C14</option><option>C19</option></select></label>
-        <label>Department<select value={department} onChange={(event) => setDepartment(event.target.value)}><option value="all">All</option>{DEPARTMENTS.map((item) => <option key={item}>{item}</option>)}</select></label>
-        <label>Priority<select value={priority} onChange={(event) => setPriority(event.target.value)}><option value="all">All</option><option value="high">High</option><option value="normal">Normal</option><option value="low">Low</option><option value="">Not set</option></select></label>
-        <div className="ac-tabs">
-          <button type="button" aria-pressed={view === "list"} onClick={() => setView("list")}>List</button>
-          <button type="button" aria-pressed={view === "board"} onClick={() => setView("board")}>Kanban</button>
+      <article className="gt-progress">
+        <div>
+          <strong>{state.gateConflict.detected ? "Gate reassignment" : "No open incident"}</strong>
+          <span>{state.gateConflict.detected ? "SW 412 · Incident workflow" : "Tasks appear when the session records work."}</span>
         </div>
-      </div>
+        <div className="gt-bar" aria-hidden="true"><i style={{ width: `${progressPct}%` }} /></div>
+        <b>{progressPct}%</b>
+        <span>{progress.completed} of {progress.total} tasks completed</span>
+      </article>
       <div className="gt-split">
+        <div className="gt-master">
+          <div className="gt-search">
+            <input aria-label="Search tasks" placeholder="Search tasks" value={query} onChange={(event) => setQuery(event.target.value)} />
+            <button type="button" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)}>Filters</button>
+            <button type="button" aria-pressed={view === "list"} onClick={() => setView(view === "list" ? "board" : "list")}>{view === "list" ? "List" : "Kanban"}</button>
+          </div>
+          {filtersOpen ? (
+            <div className="gt-popover">
+              <label>Flight<select value={flight} onChange={(event) => setFlight(event.target.value)}><option value="all">All</option><option>SW 412</option><option>SW 2847</option></select></label>
+              <label>Gate<select value={gate} onChange={(event) => setGate(event.target.value)}><option value="all">All</option><option>C14</option><option>C19</option></select></label>
+              <label>Department<select value={department} onChange={(event) => setDepartment(event.target.value)}><option value="all">All</option>{DEPARTMENTS.map((item) => <option key={item}>{item}</option>)}</select></label>
+              <label>Priority<select value={priority} onChange={(event) => setPriority(event.target.value)}><option value="all">All</option><option value="high">High</option><option value="normal">Normal</option><option value="low">Low</option><option value="">Not set</option></select></label>
+            </div>
+          ) : null}
+          {filterChips.length ? (
+            <div className="gt-chips">
+              {filterChips.map((chip) => <button key={chip.id} type="button" onClick={chip.clear}>{chip.label}</button>)}
+            </div>
+          ) : null}
+          {creating ? (
+            <form className="gt-create" onSubmit={(event) => { event.preventDefault(); if (!draft.title.trim()) return; onDesk({ action: "create", actor: ROLE_LABEL[role], ...draft }); setCreating(false); setDraft({ ...draft, title: "" }); }}>
+              <input aria-label="Task title" placeholder="Task title" value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} />
+              <select aria-label="Task flight" value={draft.flight} onChange={(event) => setDraft({ ...draft, flight: event.target.value })}><option value="">No flight</option><option>SW 412</option><option>SW 2847</option></select>
+              <input aria-label="Task gate" placeholder="Gate" value={draft.gate} onChange={(event) => setDraft({ ...draft, gate: event.target.value })} />
+              <select aria-label="Task department" value={draft.department} onChange={(event) => setDraft({ ...draft, department: event.target.value })}>{DEPARTMENTS.map((item) => <option key={item}>{item}</option>)}</select>
+              <button type="submit" disabled={!draft.title.trim()}>Create</button>
+            </form>
+          ) : null}
         {view === "list" ? (
-          <ul className="gt-list">
-            {visible.length === 0 ? <li className="wx-source">No tasks match this view.</li> : visible.map((task) => (
-              <li key={task.id}>
-                <button type="button" className={task.id === selected?.id ? "is-on" : ""} onClick={() => setSelectedId(task.id)}>
-                  <strong>{task.title}</strong>
-                  <span>{task.flight || "No flight"} · {task.gate || "No gate"} · {task.department}</span>
-                  <em>{STATUS_LABEL[task.status]} · {task.priority ? `${task.priority} priority` : "Priority not set"}</em>
-                </button>
-              </li>
-            ))}
-          </ul>
+          <>
+            <p className="gt-group">Active · {activeTasks.length}</p>
+            <ul className="gt-list">
+              {activeTasks.length === 0 ? <li className="wx-source">No active tasks in this view.</li> : activeTasks.map((task) => (
+                <li key={task.id}>
+                  <button type="button" className={task.id === selected?.id ? "is-on" : ""} onClick={() => selectTask(task.id)}>
+                    <i className={`gt-dot is-${task.status}`} />
+                    <strong>{task.title}</strong>
+                    <span>{task.flight || "No flight"} · {task.gate || "No gate"}</span>
+                    <em>{STATUS_LABEL[task.status]}</em>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <button type="button" className="gt-group" aria-expanded={doneOpen} onClick={() => setDoneOpen((open) => !open)}>Completed · {doneTasks.length}</button>
+            {doneOpen ? (
+              <ul className="gt-list">
+                {doneTasks.map((task) => (
+                  <li key={task.id}>
+                    <button type="button" className={task.id === selected?.id ? "is-on" : ""} onClick={() => selectTask(task.id)}>
+                      <i className="gt-dot is-completed" />
+                      <strong>{task.title}</strong>
+                      <span>{task.flight || "No flight"} · {task.gate || "No gate"}</span>
+                      <em>Completed</em>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </>
         ) : (
           <div className="gt-board">
             {(["ready", "progress", "blocked", "completed"] as const).map((status) => (
               <section key={status}>
                 <h3>{STATUS_LABEL[status]}</h3>
                 {visible.filter((task) => task.status === status).map((task) => (
-                  <button key={task.id} type="button" className={task.id === selected?.id ? "is-on" : ""} onClick={() => setSelectedId(task.id)}>
+                  <button key={task.id} type="button" className={task.id === selected?.id ? "is-on" : ""} onClick={() => selectTask(task.id)}>
                     <strong>{task.title}</strong>
                     <span>{task.flight || "No flight"}</span>
                   </button>
@@ -183,34 +248,43 @@ export function StationTasks({
             ))}
           </div>
         )}
+        </div>
         {selected ? (
-          <article className="ia-inspector">
-            <header>
+          <article className="gt-detail">
+            <header className="gt-detail-head">
               <div>
-                <p className="wx-source">{selected.code}</p>
+                <p>{selected.code} · {STATUS_LABEL[selected.status]}</p>
                 <h3>{selected.title}</h3>
+                <p>
+                  {selected.flightId ? <button type="button" onClick={() => onOpenFlight(selected.flightId as "sw412" | "sw2847")}>{selected.flight}</button> : "No flight"}
+                  <span>{selected.gate || "No gate"}</span>
+                  <span>{selected.department}</span>
+                </p>
               </div>
-              <span className={`ac-life is-${selected.status === "completed" ? "complete" : selected.status === "blocked" ? "error" : selected.status === "progress" ? "running" : "idle"}`}>{STATUS_LABEL[selected.status]}</span>
+              <div className="gt-menu">
+                <button type="button" aria-expanded={menuOpen} aria-label="More actions" onClick={() => setMenuOpen((open) => !open)}>More</button>
+                {menuOpen ? (
+                  <div role="menu">
+                    <button type="button" onClick={() => { setMenuOpen(false); requestSupport(selected); }}>Request support</button>
+                    {selected.status === "ready" && selected.kind !== "relocation" ? <button type="button" onClick={() => { setMenuOpen(false); send("start"); }}>Start task</button> : null}
+                    {selected.manual && selected.status !== "completed" ? <button type="button" disabled={Boolean(desk?.blocker)} onClick={() => { setMenuOpen(false); confirmThen("close", () => send("close")); }}>Close desk task</button> : null}
+                    {desk?.blocker ? <button type="button" onClick={() => { setMenuOpen(false); send("unblock"); }}>Clear blocker</button> : null}
+                  </div>
+                ) : null}
+              </div>
             </header>
-            <dl className="ac-facts">
-              <div><dt>Flight</dt><dd>{selected.flightId ? <button type="button" onClick={() => onOpenFlight(selected.flightId as "sw412" | "sw2847")}>{selected.flight}</button> : "No flight"}</dd></div>
-              <div><dt>Location</dt><dd>{selected.gate || "No gate"}</dd></div>
-              <div><dt>Priority</dt><dd>{selected.priority || "Not set"}</dd></div>
-              <div><dt>Deadline</dt><dd>{selected.deadline || "Not set"}</dd></div>
-              <div><dt>Responsible department</dt><dd>{selected.department}</dd></div>
-            </dl>
-            <p>{selected.summary}</p>
-            {selected.dependency ? <p className="wx-source">{selected.dependency}</p> : null}
+            <p className="gt-lead">{selected.summary}</p>
+            {selected.dependency ? <p className="gt-note">{selected.dependency}</p> : null}
             {selected.kind === "signage" && departure ? (
               <div className="gt-fids" aria-label="Flight information display preview">
-                <p>DEPARTURES · MCI</p>
-                <strong>{departure.route.split("→")[1]?.trim() || departure.route}</strong>
-                <span>Southwest · {departure.flight}</span>
-                <p>GATE</p>
-                <strong>{state.gateConflict.approved ? state.gateConflict.toGate : departure.gate}</strong>
-                <span>{departure.currentEta}</span>
-                {state.gateConflict.approved ? <p>GATE CHANGED · previous <s>{state.gateConflict.fromGate}</s> {state.gateConflict.toGate}</p> : <p>Display still follows the current gate.</p>}
-                <p className="wx-source">The aircraft remains physically on {state.gateConflict.fromGate}.</p>
+                <p className="gt-fids-kicker">Departures · MCI</p>
+                <div className="gt-fids-row">
+                  <div><span>City</span><strong>{departure.route.split("→")[1]?.trim() || departure.route}</strong><em>Southwest · {departure.flight}</em></div>
+                  <div><span>Gate</span><strong>{state.gateConflict.approved ? state.gateConflict.toGate : departure.gate}</strong></div>
+                  <div><span>Time</span><strong>{departure.currentEta}</strong></div>
+                </div>
+                <p>{state.gateConflict.approved ? `Gate changed · ${state.gateConflict.fromGate} → ${state.gateConflict.toGate}` : "Display still follows the current gate."}</p>
+                <p>Aircraft remains physically at {state.gateConflict.fromGate}.</p>
               </div>
             ) : null}
             {selected.kind === "ramp" ? (
@@ -233,65 +307,70 @@ export function StationTasks({
                 <div><span>Assigned gate</span><strong>{state.gateConflict.toGate}</strong></div>
               </div>
             ) : null}
-            <div className="ac-actions">
+            <div className="gt-primary">
               {selected.kind === "signage" ? (
-                <button type="button" disabled={Boolean(stationBlock) || !state.gateConflict.approved || signageDone} title={stationBlock || undefined} onClick={() => onCompleteTask("signage")}>Publish display update</button>
+                <button type="button" className="ac-primary" disabled={Boolean(stationBlock) || !state.gateConflict.approved || signageDone} onClick={() => confirmThen("signage", () => onCompleteTask("signage"))}>{armed === "signage" ? "Confirm publish" : "Publish display update"}</button>
               ) : null}
               {selected.kind === "ramp" ? (
-                <button type="button" disabled={Boolean(stationBlock) || !rampReady} title={stationBlock || (!rampReady ? "Record the three briefing checks first." : undefined)} onClick={() => onCompleteTask("ramp")}>Confirm briefing</button>
+                <button type="button" className="ac-primary" disabled={Boolean(stationBlock) || !rampReady} onClick={() => confirmThen("ramp", () => onCompleteTask("ramp"))}>{armed === "ramp" ? "Yes, record briefing" : "Confirm briefing"}</button>
               ) : null}
               {selected.kind === "gate" && selected.status === "ready" ? (
-                <>
-                  <button type="button" disabled={Boolean(gateBlock)} title={gateBlock || undefined} onClick={onApproveGate}>Approve gate</button>
-                  <button type="button" disabled={Boolean(gateBlock)} title={gateBlock || undefined} onClick={onRejectGate}>Reject gate</button>
-                </>
+                <button type="button" className="ac-primary" disabled={Boolean(gateBlock)} onClick={() => confirmThen("approve", onApproveGate)}>{armed === "approve" ? "Confirm gate move" : "Approve gate"}</button>
               ) : null}
-              {selected.kind === "relocation" ? <button type="button" disabled title="The session cannot confirm that the aircraft left C14.">Confirm movement</button> : null}
-              {selected.status === "ready" && selected.kind !== "relocation" ? <button type="button" onClick={() => send("start")}>Start task</button> : null}
-              {selected.manual && selected.status !== "completed" ? <button type="button" disabled={Boolean(desk?.blocker)} onClick={() => send("close")}>Close desk task</button> : null}
-              <button type="button" onClick={() => requestSupport(selected)}>Request support</button>
+              {selected.kind === "relocation" ? <button type="button" className="ac-primary" disabled>Confirm movement</button> : null}
+              {selected.manual && selected.status !== "completed" ? (
+                <button type="button" className="ac-primary" disabled={Boolean(desk?.blocker)} onClick={() => confirmThen("close", () => send("close"))}>{armed === "close" ? "Confirm close" : "Close desk task"}</button>
+              ) : null}
             </div>
-            {stationBlock && (selected.kind === "signage" || selected.kind === "ramp") ? <p className="wx-source">{stationBlock}</p> : null}
-            {gateBlock && selected.kind === "gate" && selected.status === "ready" ? <p className="wx-source">{gateBlock}</p> : null}
-            <div className="gt-tools">
-              <label>Assign<select value={selected.department} onChange={(event) => send("assign", { assignee: event.target.value })}>{DEPARTMENTS.map((item) => <option key={item}>{item}</option>)}</select></label>
-              <label>Priority<select value={selected.priority} onChange={(event) => send("priority", { priority: event.target.value })}><option value="">Not set</option><option value="high">High</option><option value="normal">Normal</option><option value="low">Low</option></select></label>
-              <input aria-label="Deadline" placeholder="Deadline" value={deadline} onChange={(event) => setDeadline(event.target.value)} />
-              <button type="button" disabled={!deadline.trim()} onClick={() => { send("deadline", { deadline }); setDeadline(""); }}>Set deadline</button>
-            </div>
-            {selected.manual && selected.status !== "completed" ? (
+            {stationBlock && (selected.kind === "signage" || selected.kind === "ramp") ? <p className="gt-note">{stationBlock}</p> : null}
+            {gateBlock && selected.kind === "gate" && selected.status === "ready" ? <p className="gt-note">{gateBlock}</p> : null}
+            {selected.kind === "ramp" && !rampReady && selected.status !== "completed" ? <p className="gt-note">{checks.length} of 3 checks recorded. They do not verify equipment.</p> : null}
+            {selected.kind === "gate" && selected.status === "ready" ? <button type="button" className="ac-quiet" disabled={Boolean(gateBlock)} onClick={() => confirmThen("reject", onRejectGate)}>{armed === "reject" ? "Confirm reject" : "Reject gate"}</button> : null}
+            <details className="gt-fold">
+              <summary>Task details</summary>
               <div className="gt-tools">
-                <input aria-label="Edit title" placeholder="Edit title" value={editTitle} onChange={(event) => setEditTitle(event.target.value)} />
-                <button type="button" disabled={!editTitle.trim()} onClick={() => { send("edit", { title: editTitle }); setEditTitle(""); }}>Save title</button>
+                <label>Assign<select value={selected.department} onChange={(event) => send("assign", { assignee: event.target.value })}>{DEPARTMENTS.map((item) => <option key={item}>{item}</option>)}</select></label>
+                <label>Priority<select value={selected.priority} onChange={(event) => send("priority", { priority: event.target.value })}><option value="">Not set</option><option value="high">High</option><option value="normal">Normal</option><option value="low">Low</option></select></label>
+                <input aria-label="Deadline" placeholder="Deadline" value={deadline} onChange={(event) => setDeadline(event.target.value)} />
+                <button type="button" disabled={!deadline.trim()} onClick={() => { send("deadline", { deadline }); setDeadline(""); }}>Set deadline</button>
               </div>
-            ) : null}
-            <div className="gt-tools">
-              <input aria-label="Task note" placeholder="Operational note" value={note} onChange={(event) => setNote(event.target.value)} />
-              <button type="button" disabled={!note.trim()} onClick={() => { send("note", { text: note }); setNote(""); }}>Add note</button>
-              <button type="button" disabled={!note.trim()} onClick={() => { send("evidence", { text: note }); setNote(""); }}>Record evidence</button>
-            </div>
-            <div className="gt-tools">
-              <input aria-label="Blocker" placeholder="Blocker" value={blocker} onChange={(event) => setBlocker(event.target.value)} />
-              <button type="button" disabled={!blocker.trim() || Boolean(desk?.blocker) || selected.status === "completed" || selected.kind === "relocation"} onClick={() => { send("block", { text: blocker }); setBlocker(""); }}>Report blocker</button>
-              {desk?.blocker ? <button type="button" onClick={() => send("unblock")}>Clear blocker</button> : null}
-            </div>
-            <h4>Agent assistance</h4>
-            {desk?.analysis ? (
-              <ul className="ac-findings">
-                {desk.analysis.findings.map((finding) => <li key={finding.agent}><span>{finding.agent}</span><p>{finding.text}</p></li>)}
-              </ul>
-            ) : <p className="wx-source">No reading yet. Request support reads this session. It does not complete the task.</p>}
-            {desk?.analysis && desk.analysis.revision !== state.revision ? <p className="wx-source">This reading is older than the current session.</p> : null}
-            <h4>History</h4>
-            <ol className="ac-history">
-              {(desk?.notes ?? []).map((item) => <li key={item.id}><strong>{item.kind === "evidence" ? "Evidence" : "Note"} · {item.clock || ""}</strong><p>{item.text}</p></li>)}
-              {state.activity.filter((event) => event.detail.includes(selected.id) || event.detail.includes(selected.title)).slice(0, 6).map((event) => (
-                <li key={event.id}><strong>{event.message} · {event.clock || ""}</strong><p>{event.detail}</p></li>
-              ))}
-            </ol>
+              {selected.deadline ? <p className="gt-note">Deadline {selected.deadline}</p> : null}
+              {selected.manual && selected.status !== "completed" ? (
+                <div className="gt-tools">
+                  <input aria-label="Edit title" placeholder="Edit title" value={editTitle} onChange={(event) => setEditTitle(event.target.value)} />
+                  <button type="button" disabled={!editTitle.trim()} onClick={() => { send("edit", { title: editTitle }); setEditTitle(""); }}>Save title</button>
+                </div>
+              ) : null}
+            </details>
+            <details className="gt-fold">
+              <summary>Agent assistance</summary>
+              {summary ? <p>{summary}</p> : <p className="gt-note">No reading yet. Support reads this session and does not complete the task.</p>}
+              {stale ? <p className="gt-note">This reading is older than the current session.</p> : null}
+              {desk?.analysis && desk.analysis.findings.length > 1 ? (
+                <ul className="ac-findings">{desk.analysis.findings.slice(1).map((finding) => <li key={finding.agent}><span>{finding.agent}</span><p>{finding.text}</p></li>)}</ul>
+              ) : null}
+              <button type="button" className="ac-quiet" onClick={() => requestSupport(selected)}>{stale ? "Refresh reading" : "Request support"}</button>
+            </details>
+            <details className="gt-fold">
+              <summary>Activity and evidence</summary>
+              <div className="gt-tools">
+                <input aria-label="Task note" placeholder="Note or evidence" value={note} onChange={(event) => setNote(event.target.value)} />
+                <button type="button" disabled={!note.trim()} onClick={() => { send("note", { text: note }); setNote(""); }}>Add note</button>
+                <button type="button" disabled={!note.trim()} onClick={() => { send("evidence", { text: note }); setNote(""); }}>Record evidence</button>
+                <input aria-label="Blocker" placeholder="Blocker" value={blocker} onChange={(event) => setBlocker(event.target.value)} />
+                <button type="button" disabled={!blocker.trim() || Boolean(desk?.blocker) || selected.status === "completed" || selected.kind === "relocation"} onClick={() => { send("block", { text: blocker }); setBlocker(""); }}>Report blocker</button>
+              </div>
+              <ol className="ac-history">
+                {(desk?.notes ?? []).map((item) => <li key={item.id}><strong>{item.kind === "evidence" ? "Evidence" : "Note"} · {item.clock || ""}</strong><p>{item.text}</p></li>)}
+                {state.activity.filter((event) => event.detail.includes(selected.id) || event.detail.includes(selected.title)).slice(0, 6).map((event) => (
+                  <li key={event.id}><strong>{event.message} · {event.clock || ""}</strong><p>{event.detail}</p></li>
+                ))}
+              </ol>
+            </details>
           </article>
-        ) : <p>Select a task.</p>}
+        ) : <p className="gt-note">Select a task.</p>}
       </div>
+      <p className="gt-note">Classroom simulation. Not for live airline operations.</p>
     </section>
   );
 }

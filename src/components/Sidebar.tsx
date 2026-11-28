@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import {
   DEFAULT_SCREEN,
   linksForRole,
@@ -15,7 +15,11 @@ import {
   IconFlightWatch,
   IconGateMap,
   IconMessages,
+  IconOverview,
   IconRebooking,
+  IconCheck,
+  IconChevronRight,
+  IconChevronsUpDown,
   IconSettings,
   IconSidebarToggle,
   IconTasks,
@@ -23,6 +27,7 @@ import {
 } from "./sidebar-icons";
 
 const ICON_BY_SCREEN: Record<DepartmentScreenId, typeof IconGateMap> = {
+  overview: IconOverview,
   "gate-map": IconGateMap,
   tasks: IconTasks,
   "flight-watch": IconFlightWatch,
@@ -51,104 +56,141 @@ function RolePicker({
 }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const current = ROLES.find((item) => item.id === role) ?? ROLES[0];
   const CurrentIcon = ROLE_ICONS[current.id];
 
+  function closeMenu(focusTrigger = false) {
+    setOpen(false);
+    if (focusTrigger) triggerRef.current?.focus();
+  }
+
+  function choose(next: DemoRole) {
+    closeMenu(true);
+    if (next !== role) {
+      onRole(next);
+      onNavigate(DEFAULT_SCREEN[next]);
+    }
+  }
+
   useEffect(() => {
     if (!open) return;
+    const currentItem = menuRef.current?.querySelector<HTMLButtonElement>('[aria-checked="true"]');
+    currentItem?.focus();
     function onPointer(event: PointerEvent) {
       if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
     }
-    function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") setOpen(false);
-    }
     document.addEventListener("pointerdown", onPointer);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("pointerdown", onPointer);
-      document.removeEventListener("keydown", onKey);
-    };
+    return () => document.removeEventListener("pointerdown", onPointer);
   }, [open]);
 
-  return (
-    <div className={`role-picker-row${collapsed ? " is-collapsed" : ""}`}>
-      <div className={`role-picker${collapsed ? " is-collapsed" : ""}`} ref={rootRef}>
-        <div className={collapsed ? undefined : "sidebar-user-split"}>
+  function onTriggerKey(event: KeyboardEvent<HTMLButtonElement>) {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      setOpen(true);
+    }
+  }
+
+  function onMenuKey(event: KeyboardEvent<HTMLDivElement>) {
+    const items = [...(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]') ?? [])];
+    const index = items.indexOf(document.activeElement as HTMLButtonElement);
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      closeMenu(true);
+      return;
+    }
+    if (event.key === "Tab") {
+      setOpen(false);
+      return;
+    }
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const next = event.key === "ArrowDown" ? (index + 1) % items.length : (index - 1 + items.length) % items.length;
+      items[next]?.focus();
+    }
+    if (event.key === "Home") {
+      event.preventDefault();
+      items[0]?.focus();
+    }
+    if (event.key === "End") {
+      event.preventDefault();
+      items[items.length - 1]?.focus();
+    }
+  }
+
+  const menu = open ? (
+    <div
+      id="dept-switch-menu"
+      className="dept-menu"
+      role="menu"
+      aria-label="Department"
+      ref={menuRef}
+      onKeyDown={onMenuKey}
+    >
+      {ROLES.map((item) => {
+        const Icon = ROLE_ICONS[item.id];
+        const selected = item.id === role;
+        return (
           <button
+            key={item.id}
             type="button"
-            className={collapsed ? "sidebar-avatar sidebar-avatar--rail sidebar-avatar--btn" : "sidebar-user sidebar-user--btn"}
-            aria-haspopup="menu"
-            aria-expanded={open}
-            aria-label={`${current.label}. Change department.`}
-            title={current.label}
-            onClick={() => setOpen((value) => !value)}
+            role="menuitemradio"
+            aria-checked={selected}
+            className={selected ? "is-current" : undefined}
+            onClick={() => choose(item.id)}
           >
-            <span className={collapsed ? "role-picker-mark" : "sidebar-avatar"} aria-hidden="true">
-              <CurrentIcon className="sidebar-svg" />
+            <span className="dept-switch-icon" aria-hidden="true">
+              <Icon className="sidebar-svg" />
             </span>
-            {collapsed ? null : (
-              <span className="sidebar-user-copy">
-                <p className="sidebar-user-name">{current.label}</p>
-                <p className="sidebar-user-role">Change department</p>
-              </span>
-            )}
+            <span>{item.label}</span>
+            {selected ? <IconCheck className="dept-check" /> : null}
           </button>
-          {collapsed ? null : (
-            <button
-              type="button"
-              className="role-picker-gear"
-              aria-label="Desk settings"
-              title="Desk settings"
-              onClick={onOpenSettings}
-              data-testid="open-desk-settings"
-            >
-              <IconSettings className="sidebar-svg" />
-            </button>
-          )}
-        </div>
-        {open ? (
-          <div className="role-menu" role="menu" aria-label="Department">
-            {ROLES.map((item) => {
-              const Icon = ROLE_ICONS[item.id];
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={item.id === role}
-                  className={item.id === role ? "is-current" : undefined}
-                  onClick={() => {
-                    setOpen(false);
-                    if (item.id !== role) {
-                      onRole(item.id);
-                      onNavigate(DEFAULT_SCREEN[item.id]);
-                    }
-                  }}
-                >
-                  <span aria-hidden="true">
-                    <Icon className="sidebar-svg" />
-                  </span>
-                  {item.label}
-                </button>
-              );
-            })}
-          </div>
-        ) : null}
-      </div>
-      {collapsed ? (
-        <button
-          type="button"
-          className="sidebar-link sidebar-link--compact role-picker-gear-btn"
-          aria-label="Desk settings"
-          title="Desk settings"
-          onClick={onOpenSettings}
-          data-testid="open-desk-settings-collapsed"
-        >
-          <span className="sidebar-link-icon" aria-hidden="true">
-            <IconSettings className="sidebar-svg" />
+        );
+      })}
+    </div>
+  ) : null;
+
+  return (
+    <div className={`dept-switch${collapsed ? " is-collapsed" : ""}`} ref={rootRef}>
+      <button
+        ref={triggerRef}
+        type="button"
+        className="dept-switch-role"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls="dept-switch-menu"
+        aria-label={`${current.label}. Switch department.`}
+        title={collapsed ? current.label : undefined}
+        onClick={() => setOpen((value) => !value)}
+        onKeyDown={onTriggerKey}
+      >
+        <span className="dept-switch-icon" aria-hidden="true">
+          <CurrentIcon className="sidebar-svg" />
+        </span>
+        {collapsed ? null : (
+          <span className="dept-switch-copy">
+            <strong>{current.label}</strong>
+            <small>Switch department</small>
           </span>
-        </button>
-      ) : null}
+        )}
+        {collapsed ? null : <IconChevronsUpDown className="dept-chevrons" />}
+      </button>
+      {menu}
+      {collapsed ? null : <div className="dept-switch-rule" />}
+      <button
+        type="button"
+        className="dept-switch-settings"
+        aria-label="Desk settings"
+        title="Desk settings"
+        data-testid={collapsed ? "open-desk-settings-collapsed" : "open-desk-settings"}
+        onClick={onOpenSettings}
+      >
+        <IconSettings className="sidebar-svg" />
+        {collapsed ? null : <span>Desk settings</span>}
+        {collapsed ? null : <IconChevronRight className="dept-chevron" />}
+      </button>
     </div>
   );
 }
@@ -164,6 +206,7 @@ export function Sidebar({
   onPulse,
   onNavigate,
   onOpenSettings,
+  alertAttention = 0,
 }: {
   status: "Normal" | "Grounded";
   collapsed: boolean;
@@ -175,6 +218,7 @@ export function Sidebar({
   onPulse: (id: string) => void;
   onNavigate: (id: DepartmentScreenId) => void;
   onOpenSettings: () => void;
+  alertAttention?: number;
 }) {
   const panelClass = collapsed ? "sidebar-panel glass-rail" : "sidebar-panel";
   const links = linksForRole(role);
@@ -223,6 +267,7 @@ export function Sidebar({
         </div>
 
         <nav className="sidebar-nav" aria-label="Department">
+          {collapsed ? null : <p className="sidebar-kicker">Workspace</p>}
           {links.map((link) => {
             const active = activeId === link.id;
             const pulse = pulseId === link.id;
@@ -237,7 +282,7 @@ export function Sidebar({
                   .filter(Boolean)
                   .join(" ")}
                 aria-current={active ? "true" : undefined}
-                aria-label={link.label}
+                aria-label={link.id === "alerts" && alertAttention > 0 ? `${link.label}, ${alertAttention} open` : link.label}
                 disabled={disabled}
                 onClick={() => {
                   if (disabled) return;
@@ -249,6 +294,7 @@ export function Sidebar({
                   <Icon className="sidebar-svg" />
                 </span>
                 <span className="sidebar-link-label">{link.label}</span>
+                {link.id === "alerts" && alertAttention > 0 ? <span className="sidebar-count">{alertAttention}</span> : null}
               </button>
             );
           })}

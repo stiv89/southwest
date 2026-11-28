@@ -12,6 +12,7 @@ interface Group {
   body: string;
   flight: string;
   clock: string;
+  template: TemplateId | "custom";
   status: "draft" | "sent" | "failed";
   recipients: { id: string; name: string; status: "sent" | "failed" | "draft" }[];
   retryId?: string;
@@ -29,6 +30,7 @@ function groupsFrom(state: SimulationState): Group[] {
     body: message.body,
     flight: message.flight,
     clock: message.clock || "",
+    template: message.template === "gate" || message.template === "delay" || message.template === "boarding" || message.template === "rebooking" || message.template === "assistance" ? message.template : "custom",
     status: message.status === "draft" ? "draft" : message.failedIds.length && message.deliveredIds.length === 0 ? "failed" : "sent",
     retryId: message.failedIds.length ? message.id : undefined,
     recipients: message.passengerIds.map((id) => {
@@ -47,6 +49,7 @@ function groupsFrom(state: SimulationState): Group[] {
       body: gateBody,
       flight: "SW 412",
       clock: clockOf(state, "Passenger update published"),
+      template: "gate",
       status: "sent",
       recipients: gate.map((passenger) => ({ id: passenger.id, name: passenger.name, status: "sent" as const })),
     });
@@ -60,6 +63,7 @@ function groupsFrom(state: SimulationState): Group[] {
       body: `Offer ${offered[0].offer?.flight} departing ${offered[0].offer?.departs} from gate ${offered[0].offer?.gate}.`,
       flight: "SW 412",
       clock: clockOf(state, "Customer Service sent rebooking offer"),
+      template: "rebooking",
       status: "sent",
       recipients: offered.map((passenger) => ({ id: passenger.id, name: passenger.name, status: "sent" as const })),
     });
@@ -94,17 +98,21 @@ export function Messages({
   state,
   role,
   onDesk,
+  focusPassengerId,
+  onFocusConsumed,
 }: {
   state: SimulationState;
   role: DemoRole;
   onDesk: (body: Record<string, unknown>) => Promise<unknown>;
+  focusPassengerId?: string | null;
+  onFocusConsumed?: () => void;
 }) {
   const groups = useMemo(() => groupsFrom(state), [state]);
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [openRecipients, setOpenRecipients] = useState(false);
   const [composing, setComposing] = useState(false);
+  const [confirmSend, setConfirmSend] = useState(false);
   const initialTemplate: TemplateId = state.gateConflict.approved ? "gate" : "boarding";
   const initialDraft = templateFor(state, initialTemplate);
   const [template, setTemplate] = useState<TemplateId>(initialTemplate);
@@ -129,6 +137,17 @@ export function Messages({
     if (composing) return;
     if (!visible.some((group) => group.id === selectedId)) setSelectedId(visible[0]?.id ?? null);
   }, [visible, selectedId, composing]);
+
+  useEffect(() => {
+    if (!focusPassengerId) return;
+    const passenger = state.passengers.find((item) => item.id === focusPassengerId);
+    if (!passenger) return;
+    setComposing(true);
+    setConfirmSend(false);
+    setPicked([passenger.id]);
+    setNote("");
+    onFocusConsumed?.();
+  }, [focusPassengerId, onFocusConsumed, state.passengers]);
 
   function applyTemplate(next: TemplateId) {
     const draft = templateFor(state, next);
@@ -173,88 +192,163 @@ export function Messages({
 
   const activeTemplate = templateFor(state, template);
 
+  function editDraft(group: Group) {
+    setComposing(true);
+    setConfirmSend(false);
+    setTitle(group.title);
+    setBody(group.body);
+    setPicked(group.recipients.map((recipient) => recipient.id));
+    if (group.template !== "custom") setTemplate(group.template);
+    setNote("");
+  }
+
+  const statusWord = (status: Group["status"]) => (status === "draft" ? "Draft" : status === "failed" ? "Failed" : "Sent");
+
   return (
-    <section className="page-screen ac-screen" aria-labelledby="messages-heading">
-      <header className="fw-head">
+    <section className="page-screen cs-desk" aria-labelledby="messages-heading">
+      <header className="cs-heading">
         <div>
           <h2 id="messages-heading">Messages</h2>
-          <p>Passenger communications</p>
+          <p>Compose and track passenger communications</p>
         </div>
-        <button type="button" className="ac-primary" onClick={() => { setComposing(true); setNote(""); }}>New message</button>
+        <button type="button" className="cs-primary" onClick={() => { setComposing(true); setConfirmSend(false); setNote(""); }}>New message</button>
       </header>
-      <div className="ac-split">
-        <div className="ac-inbox">
-          <input value={query} placeholder="Search" aria-label="Search messages" onChange={(event) => setQuery(event.target.value)} />
-          <div className="ac-tabs">
-            {(["all", "draft", "sent", "failed"] as const).map((id) => (
-              <button key={id} type="button" aria-pressed={filter === id} onClick={() => setFilter(id)}>
-                {id === "all" ? "All" : id === "draft" ? "Drafts" : id === "sent" ? "Sent" : "Failed"}
-              </button>
-            ))}
+      <div className="cs-workspace">
+        <div className="cs-panel">
+          <div className="cs-listhead">
+            <div className="cs-line">
+              <h3>Mailbox</h3>
+              <small>{visible.length} {visible.length === 1 ? "item" : "items"}</small>
+            </div>
+            <input className="cs-search" value={query} placeholder="Search messages…" aria-label="Search messages" onChange={(event) => setQuery(event.target.value)} />
+            <div className="cs-tabs">
+              {(["all", "draft", "sent", "failed"] as const).map((id) => (
+                <button key={id} type="button" className={filter === id ? "is-on" : ""} aria-pressed={filter === id} onClick={() => setFilter(id)}>
+                  {id === "all" ? "All" : id === "draft" ? "Drafts" : id === "sent" ? "Sent" : "Failed"}
+                </button>
+              ))}
+            </div>
           </div>
-          {visible.length === 0 ? <p className="ac-empty" data-testid="messages-empty">{filter === "failed" ? "No failed delivery is recorded." : "Nothing in this list."}</p> : (
-            <ul className="ac-list" data-testid="messages-list">
+          {visible.length === 0 ? <p className="cs-empty" data-testid="messages-empty">{filter === "failed" ? "No failed delivery is recorded." : "No matching records."}</p> : (
+            <ul className="cs-entries" data-testid="messages-list">
               {visible.map((group) => (
                 <li key={group.id}>
-                  <button type="button" className={!composing && group.id === selectedId ? "ac-row is-on" : "ac-row"} onClick={() => { setSelectedId(group.id); setComposing(false); setOpenRecipients(false); }}>
-                    <span>
+                  <button type="button" className={!composing && group.id === selectedId ? "cs-entry is-on" : "cs-entry"} onClick={() => { setSelectedId(group.id); setComposing(false); setConfirmSend(false); }}>
+                    <span className="cs-avatar" aria-hidden="true"><MailMark /></span>
+                    <span className="cs-copy">
                       <strong>{group.title}</strong>
-                      <em>{group.recipients.length} {group.recipients.length === 1 ? "recipient" : "recipients"}{group.clock ? ` · ${group.clock}` : ""}</em>
+                      <small>{group.recipients.length} {group.recipients.length === 1 ? "recipient" : "recipients"}{group.clock ? ` · ${group.clock}` : ""}</small>
                     </span>
-                    <span className="ac-row-meta"><b>{group.status === "draft" ? "Draft" : group.status === "failed" ? "Failed" : "Sent"}</b></span>
+                    <span className={group.status === "draft" ? "cs-pill is-neutral" : group.status === "failed" ? "cs-pill" : "cs-pill is-ok"}>{statusWord(group.status)}</span>
                   </button>
                 </li>
               ))}
             </ul>
           )}
         </div>
-        <article className="ac-detail">
+        <article className="cs-panel cs-detail">
           {composing ? (
-            <>
-              <h3>New message</h3>
-              <label className="ac-reveal">Template
-                <select value={template} onChange={(event) => applyTemplate(event.target.value as TemplateId)}>
-                  <option value="gate">Gate change</option>
-                  <option value="delay">Flight delay</option>
-                  <option value="boarding">Boarding reminder</option>
-                  <option value="rebooking">Rebooking offer</option>
-                  <option value="assistance">Passenger assistance</option>
-                </select>
-              </label>
-              {!activeTemplate.enabled ? <p className="ac-reason">{activeTemplate.reason}</p> : null}
-              <div className="msg-people">
-                {state.passengers.map((passenger) => (
-                  <label key={passenger.id}><input type="checkbox" checked={picked.includes(passenger.id)} onChange={() => toggle(passenger.id)} />{passenger.name}</label>
-                ))}
-                <button type="button" className="ac-quiet" onClick={() => setPicked(state.passengers.map((passenger) => passenger.id))}>All on SW 412</button>
+            <div className="cs-messagegrid">
+              <div>
+                <h3>New message</h3>
+                <label className="cs-field">Template
+                  <select value={template} onChange={(event) => applyTemplate(event.target.value as TemplateId)}>
+                    <option value="gate">Gate change</option>
+                    <option value="delay">Flight delay</option>
+                    <option value="boarding">Boarding reminder</option>
+                    <option value="rebooking">Rebooking offer</option>
+                    <option value="assistance">Passenger assistance</option>
+                  </select>
+                </label>
+                {!activeTemplate.enabled ? <p className="cs-reason">{activeTemplate.reason}</p> : null}
+                <fieldset className="cs-people">
+                  <legend>Recipients</legend>
+                  {state.passengers.map((passenger) => (
+                    <label key={passenger.id}><input type="checkbox" checked={picked.includes(passenger.id)} onChange={() => toggle(passenger.id)} />{passenger.name}</label>
+                  ))}
+                  <button type="button" onClick={() => setPicked(state.passengers.map((passenger) => passenger.id))}>All on SW 412</button>
+                </fieldset>
+                <label className="cs-field">Subject
+                  <input aria-label="Message title" value={title} onChange={(event) => setTitle(event.target.value)} />
+                </label>
+                <label className="cs-field">Message
+                  <textarea aria-label="Message" value={body} readOnly={template === "rebooking"} onChange={(event) => setBody(event.target.value)} />
+                </label>
+                {template === "rebooking" ? <p className="cs-reason">{activeTemplate.reason}</p> : null}
+                {blocked ? <p className="cs-reason">{blocked}</p> : null}
+                {note ? <p className="cs-reason">{note}</p> : null}
+                <div className="cs-actions">
+                  <button type="button" className="cs-primary" disabled={Boolean(blocked) || !activeTemplate.enabled || !body.trim() || picked.length === 0 || busy} onClick={() => void send("publish")}>Send message</button>
+                  <button type="button" disabled={!body.trim() || busy} onClick={draftWithAgent}>Draft with AI</button>
+                  <button type="button" disabled={Boolean(blocked) || !title.trim() || !body.trim() || busy} onClick={() => void send("draft")}>Save draft</button>
+                </div>
               </div>
-              <input aria-label="Message title" value={title} onChange={(event) => setTitle(event.target.value)} />
-              <textarea aria-label="Message" value={body} readOnly={template === "rebooking"} onChange={(event) => setBody(event.target.value)} />
-              <PhonePreview title={title || "Message"} body={body || "Write the notice."} caption="Preview. Not sent until you publish." />
-              {template === "rebooking" ? <p className="ac-reason">{activeTemplate.reason}</p> : null}
-              {blocked ? <p className="ac-reason">{blocked}</p> : null}
-              {note ? <p className="ac-reason">{note}</p> : null}
-              <button type="button" className="ac-primary" disabled={Boolean(blocked) || !activeTemplate.enabled || !body.trim() || picked.length === 0 || busy} onClick={() => void send("publish")}>Publish</button>
-              <div className="ac-secondary">
-                <button type="button" disabled={!body.trim() || busy} onClick={draftWithAgent}>Draft with AI</button>
-                <button type="button" disabled={Boolean(blocked) || !title.trim() || !body.trim() || busy} onClick={() => void send("draft")}>Save draft</button>
-              </div>
-            </>
-          ) : !selected ? <p className="ac-empty">Select a message.</p> : (
+              <PhonePreview title={title || "Message"} body={body || "Write the notice."} caption="Preview · not sent" />
+            </div>
+          ) : !selected ? <p className="cs-empty">Select a message.</p> : (
             <>
-              <h3>{selected.title}</h3>
-              <p className="ac-state">{selected.recipients.length} {selected.recipients.length === 1 ? "recipient" : "recipients"}{selected.clock ? ` · ${selected.clock}` : ""}</p>
-              <p className="ac-next">{selected.status === "draft" ? "Draft. Not on a phone." : selected.status === "failed" ? "Delivery failed." : "Sent to the passenger phone."}</p>
-              <button type="button" className="ac-quiet" onClick={() => setOpenRecipients((open) => !open)}>{openRecipients ? "Hide recipients" : "View recipients"}</button>
-              {openRecipients ? (
-                <ul className="ac-history">
-                  {selected.recipients.map((recipient) => <li key={recipient.id}>{recipient.name} · {recipient.status}</li>)}
-                </ul>
-              ) : null}
-              <PhonePreview title={selected.title} body={selected.body} caption={selected.status === "draft" ? "Draft. Not on a phone." : "On the passenger phone."} />
-              {selected.retryId ? (
-                <button type="button" className="ac-primary" disabled={Boolean(blocked) || busy} onClick={() => void onDesk({ action: "retry", actor: ROLE_LABEL[role], messageId: selected.retryId })}>Retry failed</button>
-              ) : null}
+              <div className="cs-line">
+                <div>
+                  <h3>{selected.title}</h3>
+                  <p>{selected.recipients.length} {selected.recipients.length === 1 ? "recipient" : "recipients"}{selected.clock ? ` · ${selected.clock}` : ""}</p>
+                </div>
+                <span className={selected.status === "draft" ? "cs-pill is-neutral" : selected.status === "failed" ? "cs-pill" : "cs-pill is-ok"}>{statusWord(selected.status)}</span>
+              </div>
+              <div className="cs-messagegrid">
+                <div>
+                  <section className="cs-section">
+                    <h3>Recipients</h3>
+                    <p>{selected.recipients.map((recipient) => recipient.name).join(", ")}</p>
+                    <small>Passenger Demo channel</small>
+                    <ul className="cs-recipients">
+                      {selected.recipients.map((recipient) => <li key={recipient.id}>{recipient.name} · {recipient.status}</li>)}
+                    </ul>
+                  </section>
+                  <section className="cs-section">
+                    <h3>Message content</h3>
+                    <p>{selected.body}</p>
+                  </section>
+                  {blocked ? <p className="cs-reason">{blocked}</p> : null}
+                  <div className="cs-actions">
+                    {selected.status === "draft" ? (
+                      <>
+                        <button type="button" className="cs-primary" disabled={Boolean(blocked) || busy || selected.recipients.length === 0} onClick={() => setConfirmSend(true)}>Send message</button>
+                        <button type="button" onClick={() => editDraft(selected)}>Edit draft</button>
+                      </>
+                    ) : null}
+                    {selected.retryId ? (
+                      <button type="button" className="cs-primary" disabled={Boolean(blocked) || busy} onClick={() => void onDesk({ action: "retry", actor: ROLE_LABEL[role], messageId: selected.retryId })}>Retry failed</button>
+                    ) : null}
+                  </div>
+                  {confirmSend && selected.status === "draft" ? (
+                    <div className="cs-notice">
+                      <p>This sends the draft to the passenger simulation. It does not remove the draft.</p>
+                      <div className="cs-actions">
+                        <button type="button" onClick={() => setConfirmSend(false)}>Cancel</button>
+                        <button
+                          type="button"
+                          className="cs-primary"
+                          disabled={busy}
+                          onClick={() => {
+                            setConfirmSend(false);
+                            void onDesk({
+                              action: "publish",
+                              actor: ROLE_LABEL[role],
+                              template: selected.template,
+                              title: selected.title,
+                              body: selected.body,
+                              passengerIds: selected.recipients.map((recipient) => recipient.id),
+                            });
+                          }}
+                        >
+                          Confirm send
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+                <PhonePreview title={selected.title} body={selected.body} caption={selected.status === "draft" ? "Preview · not sent" : "Simulated notification"} />
+              </div>
             </>
           )}
         </article>
@@ -263,13 +357,27 @@ export function Messages({
   );
 }
 
+function MailMark() {
+  return (
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
+      <rect x="3" y="5" width="18" height="14" rx="3" />
+      <path d="m3 7 9 6 9-6" />
+    </svg>
+  );
+}
+
 function PhonePreview({ title, body, caption }: { title: string; body: string; caption: string }) {
   return (
-    <div className="msg-phone" aria-label="Passenger notification preview">
-      <span>Passenger Demo</span>
-      <strong>{title}</strong>
-      <p>{body}</p>
-      <em>{caption}</em>
+    <div>
+      <p className="cs-preview-label">Passenger preview</p>
+      <div className="cs-phone" aria-label="Passenger notification preview">
+        <small>Southwest · Passenger Demo</small>
+        <div className="cs-bubble">
+          <small>{caption}</small>
+          <strong>{title}</strong>
+          <p>{body}</p>
+        </div>
+      </div>
     </div>
   );
 }

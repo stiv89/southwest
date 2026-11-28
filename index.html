@@ -15,6 +15,14 @@
       rel="stylesheet"
     />
     <script src="https://js.puter.com/v2/" async></script>
+    <script>
+      try {
+        var saved = JSON.parse(localStorage.getItem("sw-desk-preferences") || "null");
+        var mode = saved && saved.appearance;
+        var dark = mode === "dark" || (mode === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.dataset.theme = dark ? "dark" : "light";
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

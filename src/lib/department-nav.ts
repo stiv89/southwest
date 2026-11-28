@@ -1,12 +1,16 @@
 import type { DemoRole } from "./shared-case";
 
 export const DEPARTMENT_SCREENS = [
+  { id: "overview", label: "Overview", role: "station-ops", ready: true },
   { id: "gate-map", label: "Gate Map", role: "station-ops", ready: true },
   { id: "tasks", label: "Tasks", role: "station-ops", ready: true },
   { id: "alerts", label: "Alerts", role: "station-ops", ready: true },
+  { id: "overview", label: "Overview", role: "dispatch", ready: true },
   { id: "flight-watch", label: "Flight Watch", role: "dispatch", ready: true },
   { id: "weather", label: "Weather", role: "dispatch", ready: true },
   { id: "alerts", label: "Alerts", role: "dispatch", ready: true },
+  { id: "overview", label: "Overview", role: "customer-service", ready: true },
+  { id: "alerts", label: "Alerts", role: "customer-service", ready: true },
   { id: "affected-passengers", label: "Affected Passengers", role: "customer-service", ready: true },
   { id: "rebooking", label: "Rebooking", role: "customer-service", ready: true },
   { id: "messages", label: "Messages", role: "customer-service", ready: true },
@@ -32,9 +36,9 @@ export type SharedNavId = (typeof SHARED_NAV)[number]["id"];
 export type DepartmentScreenId = (typeof DEPARTMENT_SCREENS)[number]["id"] | SharedNavId | UtilityScreenId;
 
 export const DEFAULT_SCREEN: Record<DemoRole, DepartmentScreenId> = {
-  "station-ops": "gate-map",
-  dispatch: "flight-watch",
-  "customer-service": "affected-passengers",
+  "station-ops": "overview",
+  dispatch: "overview",
+  "customer-service": "overview",
 };
 
 export function linksForRole(role: DemoRole) {

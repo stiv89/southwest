@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { EXTENDED_AGENT_KEYS, EXTENDED_AGENT_LABELS } from "../lib/agent-slots";
 import {
   DEFAULT_DESK_PREFERENCES,
   PUTER_MODEL_OPTIONS,
+  type DeskAppearance,
   clearSimulationSessionStorage,
   isDeskAdmin,
   lockDeskAdmin,
@@ -14,6 +15,30 @@ import type { DepartmentScreenId } from "../lib/department-nav";
 import { setOutageEnabled } from "../orchestration/orchestrator";
 import type { DemoSnapshot } from "../types/contracts";
 import { IconClose } from "./sidebar-icons";
+
+type Draft = {
+  approver: string;
+  stepDelayMs: number;
+  puterModel: string;
+  appearance: DeskAppearance;
+  extendedAgents: DeskPreferences["extendedAgents"];
+  outageEnabled: boolean;
+};
+
+function draftFrom(preferences: DeskPreferences, approver: string, outageEnabled: boolean): Draft {
+  return {
+    approver,
+    stepDelayMs: preferences.stepDelayMs,
+    puterModel: preferences.puterModel,
+    appearance: preferences.appearance,
+    extendedAgents: { ...preferences.extendedAgents },
+    outageEnabled,
+  };
+}
+
+function sameDraft(a: Draft, b: Draft) {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
 
 type SectionId =
   | "general"
@@ -35,8 +60,8 @@ const SECTION_META: {
   {
     id: "general",
     label: "General",
-    blurb: "Name shown on approvals and agent playback speed.",
-    keywords: "approver playback speed delay classroom",
+    blurb: "Appearance, the name on approvals, and agent playback speed.",
+    keywords: "approver playback speed delay appearance theme light dark system",
   },
   {
     id: "agents",
@@ -116,15 +141,28 @@ export function DeskSettingsModal({
   const [admin, setAdmin] = useState(isDeskAdmin);
   const [pin, setPin] = useState("");
   const [pinError, setPinError] = useState<string | null>(null);
+  const [toast, setToast] = useState("");
+  const [draft, setDraft] = useState(() => draftFrom(preferences, approver, snapshot.outageEnabled));
+  const [saved, setSaved] = useState(() => draftFrom(preferences, approver, snapshot.outageEnabled));
 
+  const wasOpen = useRef(false);
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      wasOpen.current = false;
+      return;
+    }
+    if (wasOpen.current) return;
+    wasOpen.current = true;
+    const next = draftFrom(preferences, approver, snapshot.outageEnabled);
+    setDraft(next);
+    setSaved(next);
     setAdmin(isDeskAdmin());
     setQuery("");
     setSection("general");
     setPin("");
     setPinError(null);
-  }, [open]);
+    setToast("");
+  }, [open, preferences, approver, snapshot.outageEnabled]);
 
   useEffect(() => {
     if (!open) return;
@@ -160,8 +198,26 @@ export function DeskSettingsModal({
   const canEditOutage = canEditAgents && !agentsRunning;
   const active = SECTION_META.find((item) => item.id === section) ?? SECTION_META[0];
 
-  function patchPreferences(patch: Partial<DeskPreferences>) {
-    onPreferences({ ...preferences, ...patch });
+  const dirty = !sameDraft(draft, saved);
+
+  function patchDraft(patch: Partial<Draft>) {
+    setDraft((current) => ({ ...current, ...patch }));
+  }
+
+  function save() {
+    onApprover(draft.approver);
+    onPreferences({
+      stepDelayMs: draft.stepDelayMs,
+      puterModel: draft.puterModel,
+      appearance: draft.appearance,
+      extendedAgents: { ...draft.extendedAgents },
+    });
+    if (draft.outageEnabled !== snapshot.outageEnabled) {
+      onSnapshot(setOutageEnabled(snapshot, draft.outageEnabled));
+    }
+    setSaved(draft);
+    setToast("Settings saved");
+    window.setTimeout(() => setToast(""), 2200);
   }
 
   function unlock() {
@@ -188,9 +244,6 @@ export function DeskSettingsModal({
         <aside className="desk-modal-nav" aria-label="Settings sections">
           <div className="desk-modal-nav-head">
             <h2 id="desk-modal-title">Desk settings</h2>
-            <button type="button" className="desk-modal-close" onClick={onClose} aria-label="Close settings">
-              <IconClose className="desk-modal-close-icon" />
-            </button>
           </div>
           <label className="desk-modal-search">
             <span className="visually-hidden">Search settings</span>
@@ -203,6 +256,7 @@ export function DeskSettingsModal({
             />
           </label>
           <nav className="desk-modal-nav-list">
+            {nav.length === 0 ? <p className="desk-modal-nav-note">No matching settings.</p> : null}
             {nav.map((item) => (
               <button
                 key={item.id}
@@ -221,36 +275,67 @@ export function DeskSettingsModal({
 
         <div className="desk-modal-main">
           <header className="desk-modal-main-head">
-            <h3>{active.label}</h3>
-            <p>{active.blurb}</p>
+            <div>
+              <h3>{active.label}</h3>
+              <p>{active.blurb}</p>
+            </div>
+            <button type="button" className="desk-modal-close" onClick={onClose} aria-label="Close settings">
+              <IconClose className="desk-modal-close-icon" />
+            </button>
           </header>
+          <div className="desk-modal-body">
 
           {section === "general" ? (
             <div className="desk-modal-section">
-              <label className="desk-field">
-                <span>Approver name</span>
-                <input
-                  type="text"
-                  value={approver}
-                  onChange={(event) => onApprover(event.target.value)}
-                  maxLength={48}
-                  data-testid="settings-approver"
-                />
-              </label>
-              <label className="desk-field">
-                <span>
-                  Agent step delay · <strong>{preferences.stepDelayMs} ms</strong>
-                </span>
-                <input
-                  type="range"
-                  min={0}
-                  max={2000}
-                  step={50}
-                  value={preferences.stepDelayMs}
-                  onChange={(event) => patchPreferences({ stepDelayMs: Number(event.target.value) })}
-                  data-testid="settings-step-delay"
-                />
-              </label>
+              <div className="desk-group">
+                <div className="desk-setting">
+                  <div>
+                    <strong>Appearance</strong>
+                    <small>Light, dark, or match this computer.</small>
+                  </div>
+                  <select
+                    aria-label="Appearance"
+                    value={draft.appearance}
+                    data-testid="settings-appearance"
+                    onChange={(event) => patchDraft({ appearance: event.target.value as DeskAppearance })}
+                  >
+                    <option value="light">Light</option>
+                    <option value="dark">Dark</option>
+                    <option value="system">System</option>
+                  </select>
+                </div>
+                <div className="desk-setting">
+                  <div>
+                    <strong>Approver name</strong>
+                    <small>Shown on simulated approvals.</small>
+                  </div>
+                  <input
+                    type="text"
+                    aria-label="Approver name"
+                    value={draft.approver}
+                    onChange={(event) => patchDraft({ approver: event.target.value })}
+                    maxLength={48}
+                    data-testid="settings-approver"
+                  />
+                </div>
+                <div className="desk-setting desk-setting-range">
+                  <div>
+                    <strong>Agent step delay <em>{draft.stepDelayMs} ms</em></strong>
+                    <small>Time between simulated agent steps.</small>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={2000}
+                    step={50}
+                    aria-label="Agent step delay"
+                    value={draft.stepDelayMs}
+                    onChange={(event) => patchDraft({ stepDelayMs: Number(event.target.value) })}
+                    data-testid="settings-step-delay"
+                  />
+                  <div className="desk-ticks"><span>Instant</span><span>1 s</span><span>2 s</span></div>
+                </div>
+              </div>
             </div>
           ) : null}
 
@@ -262,21 +347,23 @@ export function DeskSettingsModal({
               <ul className="desk-toggle-list">
                 {EXTENDED_AGENT_KEYS.map((key) => (
                   <li key={key}>
-                    <label className="desk-toggle">
-                      <input
-                        type="checkbox"
-                        checked={preferences.extendedAgents[key] !== false}
-                        disabled={!canEditAgents}
-                        onChange={(event) =>
-                          patchPreferences({
-                            extendedAgents: { ...preferences.extendedAgents, [key]: event.target.checked },
-                          })
-                        }
-                      />
+                    <label className="desk-setting">
                       <span>
                         <strong>{EXTENDED_AGENT_LABELS[key]}</strong>
                         <small>Runs after customer service on the ground-stop demo.</small>
                       </span>
+                      <input
+                        className="desk-switch"
+                        type="checkbox"
+                        aria-label={EXTENDED_AGENT_LABELS[key]}
+                        checked={draft.extendedAgents[key] !== false}
+                        disabled={!canEditAgents}
+                        onChange={(event) =>
+                          patchDraft({
+                            extendedAgents: { ...draft.extendedAgents, [key]: event.target.checked },
+                          })
+                        }
+                      />
                     </label>
                   </li>
                 ))}
@@ -289,21 +376,24 @@ export function DeskSettingsModal({
               {canEditOutage ? null : (
                 <p className="desk-modal-warn">Outage arms only apply before the next agent run starts.</p>
               )}
-              <label className="desk-toggle desk-toggle--solo">
-                <input
-                  type="checkbox"
-                  checked={snapshot.outageEnabled}
-                  disabled={!canEditOutage}
-                  onChange={(event) => onSnapshot(setOutageEnabled(snapshot, event.target.checked))}
-                  data-testid="settings-outage"
-                />
+              <label className="desk-setting">
                 <span>
                   <strong>Simulate tool outage</strong>
                   <small>
                     Next run fails when Flight Operations calls <code>{OUTAGE_TOOL_NAME}</code>.
                   </small>
                 </span>
+                <input
+                  className="desk-switch"
+                  type="checkbox"
+                  aria-label="Simulate tool outage"
+                  checked={draft.outageEnabled}
+                  disabled={!canEditOutage}
+                  onChange={(event) => patchDraft({ outageEnabled: event.target.checked })}
+                  data-testid="settings-outage"
+                />
               </label>
+              <p className="desk-notice">These controls never affect live airline operations.</p>
             </div>
           ) : null}
 
@@ -335,6 +425,21 @@ export function DeskSettingsModal({
                 }}
               >
                 Audit
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setDraft({
+                    approver: "Demo Dispatcher",
+                    stepDelayMs: DEFAULT_DESK_PREFERENCES.stepDelayMs,
+                    puterModel: DEFAULT_DESK_PREFERENCES.puterModel,
+                    appearance: "light",
+                    extendedAgents: { ...DEFAULT_DESK_PREFERENCES.extendedAgents },
+                    outageEnabled: false,
+                  })
+                }
+              >
+                Restore defaults
               </button>
             </div>
           ) : null}
@@ -424,8 +529,8 @@ export function DeskSettingsModal({
               <label className="desk-field">
                 <span>Puter model</span>
                 <select
-                  value={preferences.puterModel}
-                  onChange={(event) => patchPreferences({ puterModel: event.target.value })}
+                  value={draft.puterModel}
+                  onChange={(event) => patchDraft({ puterModel: event.target.value })}
                   data-testid="settings-puter-model"
                 >
                   {PUTER_MODEL_OPTIONS.map((model) => (
@@ -438,14 +543,21 @@ export function DeskSettingsModal({
               <button
                 type="button"
                 className="desk-modal-secondary"
-                onClick={() => patchPreferences({ puterModel: DEFAULT_DESK_PREFERENCES.puterModel })}
+                onClick={() => patchDraft({ puterModel: DEFAULT_DESK_PREFERENCES.puterModel })}
               >
                 Restore default model
               </button>
             </div>
           ) : null}
+          </div>
+          <footer className="desk-modal-footer">
+            <span>{dirty ? "Unsaved changes" : "All changes saved"}</span>
+            <button type="button" className="desk-modal-secondary" onClick={onClose}>Cancel</button>
+            <button type="button" className="desk-modal-primary" disabled={!dirty} onClick={save}>Save changes</button>
+          </footer>
         </div>
       </div>
+      {toast ? <p className="desk-toast" role="status">{toast}</p> : null}
     </div>
   );
 }

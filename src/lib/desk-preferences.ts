@@ -2,9 +2,12 @@ import { DEMO_STEP_DELAY_MS, PUTER_MODEL } from "./constants";
 import { EXTENDED_AGENT_KEYS } from "./agent-slots";
 import type { ExtendedAgentKey } from "../types/contracts";
 
+export type DeskAppearance = "light" | "dark" | "system";
+
 export type DeskPreferences = {
   stepDelayMs: number;
   puterModel: string;
+  appearance: DeskAppearance;
   extendedAgents: Record<ExtendedAgentKey, boolean>;
 };
 
@@ -20,6 +23,7 @@ const DEFAULT_EXTENDED = Object.fromEntries(EXTENDED_AGENT_KEYS.map((key) => [ke
 export const DEFAULT_DESK_PREFERENCES: DeskPreferences = {
   stepDelayMs: DEMO_STEP_DELAY_MS,
   puterModel: PUTER_MODEL,
+  appearance: "light",
   extendedAgents: DEFAULT_EXTENDED,
 };
 
@@ -55,9 +59,11 @@ export function loadDeskPreferences(): DeskPreferences {
       typeof raw.puterModel === "string" && PUTER_MODEL_OPTIONS.includes(raw.puterModel as (typeof PUTER_MODEL_OPTIONS)[number])
         ? raw.puterModel
         : DEFAULT_DESK_PREFERENCES.puterModel;
+    const appearance: DeskAppearance = raw.appearance === "dark" || raw.appearance === "system" ? raw.appearance : "light";
     return {
       stepDelayMs: clampStepDelay(typeof raw.stepDelayMs === "number" ? raw.stepDelayMs : DEFAULT_DESK_PREFERENCES.stepDelayMs),
       puterModel,
+      appearance,
       extendedAgents,
     };
   } catch {
@@ -71,12 +77,34 @@ export function saveDeskPreferences(prefs: DeskPreferences): DeskPreferences {
     puterModel: PUTER_MODEL_OPTIONS.includes(prefs.puterModel as (typeof PUTER_MODEL_OPTIONS)[number])
       ? prefs.puterModel
       : DEFAULT_DESK_PREFERENCES.puterModel,
+    appearance: prefs.appearance === "dark" || prefs.appearance === "system" ? prefs.appearance : "light",
     extendedAgents: { ...DEFAULT_EXTENDED, ...prefs.extendedAgents },
   };
   if (typeof localStorage !== "undefined") {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
   }
   return normalized;
+}
+
+export function resolvedAppearance(appearance: DeskAppearance): "light" | "dark" {
+  if (appearance === "system" && typeof window !== "undefined" && window.matchMedia("(prefers-color-scheme: dark)").matches) return "dark";
+  return appearance === "dark" ? "dark" : "light";
+}
+
+export function applyDeskAppearance(appearance: DeskAppearance) {
+  if (typeof document === "undefined") return;
+  const theme = resolvedAppearance(appearance);
+  document.documentElement.dataset.theme = theme;
+  document.documentElement.style.colorScheme = theme;
+}
+
+export function watchDeskAppearance(appearance: DeskAppearance) {
+  applyDeskAppearance(appearance);
+  if (typeof window === "undefined" || appearance !== "system") return () => undefined;
+  const media = window.matchMedia("(prefers-color-scheme: dark)");
+  const onChange = () => applyDeskAppearance("system");
+  media.addEventListener("change", onChange);
+  return () => media.removeEventListener("change", onChange);
 }
 
 export function enabledExtendedAgentKeys(prefs: DeskPreferences): ExtendedAgentKey[] {

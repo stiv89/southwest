@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AuditLog } from "./components/AuditLog";
 import { DecisionPanel } from "./components/DecisionPanel";
 import { AffectedPassengers } from "./components/dept/AffectedPassengers";
+import { Overview } from "./components/dept/Overview";
 import { Alerts } from "./components/dept/Alerts";
 import { FlightWatch } from "./components/dept/FlightWatch";
 import { FlightRecordModal, type FlightPanelId } from "./components/dept/FlightRecordModal";
@@ -21,6 +22,7 @@ import {
   enabledExtendedAgentKeys,
   loadDeskPreferences,
   saveDeskPreferences,
+  watchDeskAppearance,
   type DeskPreferences,
 } from "./lib/desk-preferences";
 import { DEFAULT_SCREEN, type DepartmentScreenId } from "./lib/department-nav";
@@ -28,6 +30,7 @@ import { deskPath, parseDeskPath } from "./lib/desk-url";
 import { emptySharedCase, type DemoRole } from "./lib/shared-case";
 import type { DeskMode, GateRevision } from "./lib/flight-board";
 import { useLiveDesk } from "./lib/useLiveDesk";
+import { attentionCount } from "./lib/simulation/alert-center";
 import { useSimulationSession } from "./lib/simulation/client";
 import type { RampSelection } from "./components/dept/RampScene";
 import { ensurePuterSession, intakeProblemWithPuter, narrateWithPuter } from "./lib/puter";
@@ -72,11 +75,15 @@ export function App() {
   const [intakeMessages, setIntakeMessages] = useState<IntakeMessage[]>([]);
   const [intakeBusy, setIntakeBusy] = useState(false);
   const [passengerDemoOpen, setPassengerDemoOpen] = useState(false);
+  const [messageFor, setMessageFor] = useState<string | null>(null);
+  const [paxBucket, setPaxBucket] = useState<"all" | "action" | "clear" | "rebooked">("all");
+  const clearMessageFor = useCallback(() => setMessageFor(null), []);
   const [simBusy, setSimBusy] = useState(false);
   const intakeId = useRef(0);
   const prevPhaseRef = useRef(snapshot.phase);
   const sim = useSimulationSession();
   const [watchFocus, setWatchFocus] = useState<RampSelection | null>(null);
+  const [taskFocus, setTaskFocus] = useState<string | null>(null);
   const [panelFlight, setPanelFlight] = useState<FlightPanelId | null>(null);
   const [locateRequest, setLocateRequest] = useState<{ id: FlightPanelId; token: number } | null>(null);
 
@@ -91,6 +98,7 @@ export function App() {
     navigate("flight-watch");
   }
   const [deskPrefs, setDeskPrefs] = useState<DeskPreferences>(() => loadDeskPreferences());
+  useEffect(() => watchDeskAppearance(deskPrefs.appearance), [deskPrefs.appearance]);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const pulseNav = useCallback((id: string) => {
     setNavPulseId(id);
@@ -154,9 +162,11 @@ export function App() {
         return (
           <GateMap
             state={sim.state}
-            onApproveGateChange={() => void sim.approveGateChange()}
-            onRejectGateChange={() => void sim.rejectGateChange()}
             onOpenFlight={openFlightPanel}
+            onOpenTask={(taskId) => {
+              setTaskFocus(taskId);
+              navigate("tasks");
+            }}
           />
         );
       case "tasks":
@@ -169,6 +179,7 @@ export function App() {
             onRejectGate={() => void sim.rejectGateChange()}
             onOpenFlight={openFlightPanel}
             onDesk={(body) => sim.updateTaskDesk(body)}
+            focusTaskId={taskFocus}
           />
         );
       case "flight-watch":
@@ -207,16 +218,50 @@ export function App() {
             onCompleteTask={(taskId) => sim.completeStationTask(taskId)}
             onOfferFlight={(passengerId) => sim.offerNewFlight(passengerId)}
             onDesk={(body) => sim.updateAlertDesk(body)}
+            onOpenTask={role === "station-ops" ? (taskId) => { setTaskFocus(taskId); navigate("tasks"); } : undefined}
+            onOpenMap={role === "station-ops" ? () => navigate("gate-map") : undefined}
+            onOpenPassengers={role === "customer-service" ? () => navigate("affected-passengers") : undefined}
+          />
+        );
+      case "overview":
+        return (
+          <Overview
+            state={sim.state}
+            role={role}
+            onOpen={(screen, bucket) => {
+              if (bucket) setPaxBucket(bucket);
+              navigate(screen);
+            }}
+            onOpenFlight={openFlightPanel}
+            onOpenTask={(taskId) => {
+              setTaskFocus(taskId);
+              navigate("tasks");
+            }}
           />
         );
       case "affected-passengers":
         return (
-          <AffectedPassengers state={sim.state} role={role} onOfferNewFlight={(id) => void sim.offerNewFlight(id)} />
+          <AffectedPassengers
+            state={sim.state}
+            role={role}
+            onOfferNewFlight={(id) => void sim.offerNewFlight(id)}
+            onOpenRebooking={() => navigate("rebooking")}
+            onOpenMessages={(id) => { setMessageFor(id); navigate("messages"); }}
+            initialBucket={paxBucket}
+          />
         );
       case "rebooking":
-        return <Rebooking state={sim.state} role={role} onOfferNewFlight={(id) => void sim.offerNewFlight(id)} />;
+        return (
+          <Rebooking
+            state={sim.state}
+            role={role}
+            onOfferNewFlight={(id) => void sim.offerNewFlight(id)}
+            onOpenPassengerDemo={() => setPassengerDemoOpen(true)}
+            initialBucket={paxBucket}
+          />
+        );
       case "messages":
-        return <Messages state={sim.state} role={role} onDesk={(body) => sim.updatePassengerMessages(body)} />;
+        return <Messages state={sim.state} role={role} onDesk={(body) => sim.updatePassengerMessages(body)} focusPassengerId={messageFor} onFocusConsumed={clearMessageFor} />;
       case "activity":
         return (
           <SimulationActivity
@@ -368,8 +413,12 @@ export function App() {
         activeId={activeScreen}
         pulseId={navPulseId}
         onPulse={pulseNav}
-        onNavigate={navigate}
+        onNavigate={(id) => {
+          setPaxBucket("all");
+          navigate(id);
+        }}
         onOpenSettings={() => setSettingsOpen(true)}
+        alertAttention={sim.state ? attentionCount(sim.state, role) : 0}
       />
       <div className="app-main" ref={mainScrollRef}>
         <div className="dashboard-chrome">

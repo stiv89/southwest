@@ -45,6 +45,11 @@ function usePointerCursor() {
 
 type TaxiKeyframe = { t: number; x: number; z: number; yaw: number };
 
+const PARKED_C14: TaxiKeyframe[] = [
+  { t: 0, x: -13.5, z: 0.6, yaw: 0.18 },
+  { t: 1, x: -13.5, z: 0.6, yaw: 0.18 },
+];
+
 const DEPARTURE_LOOP: TaxiKeyframe[] = [
   { t: 0, x: -13.5, z: 0.6, yaw: 0.18 },
   { t: 8, x: -13.5, z: 0.6, yaw: 0.18 },
@@ -729,6 +734,7 @@ function Scene({
   playing,
   speed,
   resetToken,
+  relocationPath,
   onSelect,
 }: {
   mode: RampSceneMode;
@@ -744,15 +750,21 @@ function Scene({
   playing: boolean;
   speed: number;
   resetToken: number;
+  relocationPath: boolean;
   onSelect: (selection: RampSelection | null) => void;
 }) {
   const aircraftSelected = selection?.kind === "flight" && selection.id === "sw412";
   const arrivalSelected = selection?.kind === "flight" && selection.id === "sw2847";
-  const terminalWidth = mode === "gate-map" ? 72 : 44;
-  const terminalCenter = mode === "gate-map" ? CONCOURSE_CENTER_X : 0;
-  const apronWidth = mode === "gate-map" ? 108 : 46;
-  const apronDepth = mode === "gate-map" ? 58 : 32;
-  const apronCenter = mode === "gate-map" ? CONCOURSE_CENTER_X : 0;
+  const gateXs = gates.map((gate) => gate.x);
+  const spanMin = Math.min(...gateXs);
+  const spanMax = Math.max(...gateXs);
+  const spanCenter = (spanMin + spanMax) / 2;
+  const spanWidth = Math.max(24, spanMax - spanMin);
+  const terminalWidth = mode === "gate-map" ? spanWidth + 16 : 44;
+  const terminalCenter = mode === "gate-map" ? spanCenter : 0;
+  const apronWidth = mode === "gate-map" ? spanWidth + 26 : 46;
+  const apronDepth = mode === "gate-map" ? 36 : 32;
+  const apronCenter = mode === "gate-map" ? spanCenter : 0;
   const apronCenterZ = mode === "gate-map" ? 1 : -6;
   return (
     <>
@@ -804,19 +816,35 @@ function Scene({
           onSelect={() => onSelect({ kind: "gate", id: gate.id })}
         />
       ))}
-      <RampTime playing={playing} speed={speed} resetToken={resetToken}>
+      {relocationPath ? (
+        <Line
+          points={[
+            [-13.5, 0.12, 2.4],
+            [0, 0.12, 5.6],
+            [13.5, 0.12, 2.4],
+          ]}
+          color="#304cb2"
+          dashed
+          dashSize={0.55}
+          gapSize={0.32}
+          lineWidth={1.4}
+        />
+      ) : null}
+      <RampTime playing={mode === "gate-map" ? false : playing} speed={speed} resetToken={resetToken}>
         <LiveJet
-          loop={DEPARTURE_LOOP}
-          selected={aircraftSelected}
+          loop={mode === "gate-map" ? PARKED_C14 : DEPARTURE_LOOP}
+          selected={aircraftSelected || (mode === "gate-map" && selection?.kind === "gate" && selection.id === "C14")}
           onSelect={() => onSelect({ kind: "flight", id: "sw412" })}
           tag={showFlightTags ? { title: "SW 412", detail: aircraftCaption, testId: "ramp-aircraft" } : null}
         />
-        <LiveJet
-          loop={ARRIVAL_LOOP}
-          selected={arrivalSelected}
-          onSelect={() => onSelect({ kind: "flight", id: "sw2847" })}
-          tag={showFlightTags ? { title: "SW 2847", detail: arrivalLabel, testId: "ramp-arrival" } : null}
-        />
+        {mode === "gate-map" ? null : (
+          <LiveJet
+            loop={ARRIVAL_LOOP}
+            selected={arrivalSelected}
+            onSelect={() => onSelect({ kind: "flight", id: "sw2847" })}
+            tag={showFlightTags ? { title: "SW 2847", detail: arrivalLabel, testId: "ramp-arrival" } : null}
+          />
+        )}
       </RampTime>
       <RampActivity />
     </>
@@ -848,6 +876,7 @@ export function RampScene({
   visibleGateIds = WATCH_GATE_IDS,
   showFlightTags = true,
   aircraftCaption = "On stand C14",
+  relocationPath = false,
   badge = null,
 }: {
   labels: GateLabel[];
@@ -862,6 +891,7 @@ export function RampScene({
   visibleGateIds?: ConcourseGateId[];
   showFlightTags?: boolean;
   aircraftCaption?: string;
+  relocationPath?: boolean;
   badge?: ReactNode;
 }) {
   const gates = buildGateRows(labels, visibleGateIds);
@@ -872,6 +902,7 @@ export function RampScene({
   return (
     <div className="ramp-stage" data-testid="ramp-scene">
       {badge}
+      {mode === "gate-map" ? null : (
       <div className="ramp-playback" role="group" aria-label="Ramp playback">
         <button
           type="button"
@@ -901,6 +932,7 @@ export function RampScene({
         </button>
         <span className="ramp-playback-hint">{playing ? "Live" : "Paused"} · drag, scroll, right-drag</span>
       </div>
+      )}
       <Canvas
         orthographic={mode !== "watch"}
         shadows
@@ -935,6 +967,7 @@ export function RampScene({
             playing={playing}
             speed={speed}
             resetToken={resetToken}
+            relocationPath={relocationPath}
             onSelect={onSelect}
           />
         </Suspense>
