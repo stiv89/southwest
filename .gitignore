@@ -11,3 +11,5 @@ coverage
 *.pdf
 data/runtime/
 .ngrok-token
+
+.vercel

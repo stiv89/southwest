@@ -11,7 +11,11 @@ import { fileURLToPath } from "node:url";
 const sessions = new Map();
 const subscribers = new Map();
 const persistEnabled = !process.env.VITEST;
-const sessionFile = join(dirname(fileURLToPath(import.meta.url)), "../data/runtime/incident-session.json");
+const serverDir = dirname(fileURLToPath(import.meta.url));
+const sessionFile = process.env.VERCEL
+  ? join("/tmp", "incident-session.json")
+  : join(serverDir, "../data/runtime/incident-session.json");
+const bundledSessionFile = join(serverDir, "demo-session.json");
 
 function nowIso() {
   return new Date().toISOString();
@@ -44,34 +48,46 @@ function persistSession(session) {
     ...session,
     tokens: Object.fromEntries(session.tokens),
   };
-  mkdirSync(dirname(sessionFile), { recursive: true });
-  writeFileSync(sessionFile, JSON.stringify(payload), "utf8");
+  try {
+    mkdirSync(dirname(sessionFile), { recursive: true });
+    writeFileSync(sessionFile, JSON.stringify(payload), "utf8");
+  } catch {
+    /* Vercel can serve the bundled classroom session without a writable disk. */
+  }
+}
+
+function hydrateSession(file) {
+  const raw = JSON.parse(readFileSync(file, "utf8"));
+  if (!raw?.sessionId || !Array.isArray(raw.passengers) || !Array.isArray(raw.flights)) return false;
+  raw.tokens = new Map(Object.entries(raw.tokens ?? {}));
+  raw.gateConflict = {
+    detected: false,
+    fromGate: "C14",
+    toGate: "C19",
+    reason: "",
+    approved: false,
+    ...raw.gateConflict,
+    rejected: Boolean(raw.gateConflict?.rejected),
+  };
+  if (raw.scenarioMinute == null) raw.scenarioMinute = Array.isArray(raw.activity) ? raw.activity.length : 0;
+  if (!Array.isArray(raw.weatherNotes)) raw.weatherNotes = [];
+  if (!raw.alertDesk || typeof raw.alertDesk !== "object") raw.alertDesk = {};
+  if (!Array.isArray(raw.manualTasks)) raw.manualTasks = [];
+  if (!raw.taskDesk || typeof raw.taskDesk !== "object") raw.taskDesk = {};
+  if (!Array.isArray(raw.passengerMessages)) raw.passengerMessages = [];
+  sessions.set(raw.sessionId, raw);
+  return true;
 }
 
 function restorePersistedSession() {
   if (!persistEnabled) return;
-  try {
-    const raw = JSON.parse(readFileSync(sessionFile, "utf8"));
-    if (!raw?.sessionId || !Array.isArray(raw.passengers) || !Array.isArray(raw.flights)) return;
-    raw.tokens = new Map(Object.entries(raw.tokens ?? {}));
-    raw.gateConflict = {
-      detected: false,
-      fromGate: "C14",
-      toGate: "C19",
-      reason: "",
-      approved: false,
-      ...raw.gateConflict,
-      rejected: Boolean(raw.gateConflict?.rejected),
-    };
-    if (raw.scenarioMinute == null) raw.scenarioMinute = Array.isArray(raw.activity) ? raw.activity.length : 0;
-    if (!Array.isArray(raw.weatherNotes)) raw.weatherNotes = [];
-    if (!raw.alertDesk || typeof raw.alertDesk !== "object") raw.alertDesk = {};
-    if (!Array.isArray(raw.manualTasks)) raw.manualTasks = [];
-    if (!raw.taskDesk || typeof raw.taskDesk !== "object") raw.taskDesk = {};
-    if (!Array.isArray(raw.passengerMessages)) raw.passengerMessages = [];
-    sessions.set(raw.sessionId, raw);
-  } catch {
-    /* first run, or an unreadable file */
+  const files = process.env.VERCEL ? [sessionFile, bundledSessionFile] : [sessionFile, bundledSessionFile];
+  for (const file of files) {
+    try {
+      if (hydrateSession(file)) return;
+    } catch {
+      /* try the next snapshot */
+    }
   }
 }
 

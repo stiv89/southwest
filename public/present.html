@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Southwest — Esteban Manuel Jara Noceda</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --blue: #304ab0;
+      --yellow: #f9b612;
+      --red: #d5152e;
+      --ink: #f7f8fc;
+      --muted: rgba(255, 255, 255, 0.78);
+      --line: rgba(255, 255, 255, 0.28);
+      color-scheme: dark;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      height: 100%;
+      background:
+        radial-gradient(720px 420px at 12% 0%, rgba(249, 182, 18, 0.28), transparent 58%),
+        radial-gradient(680px 520px at 100% 100%, rgba(213, 21, 46, 0.22), transparent 52%),
+        radial-gradient(980px 640px at 50% 42%, #4466d6, transparent 68%),
+        var(--blue);
+      color: var(--ink);
+      font-family: Inter, "Segoe UI", system-ui, sans-serif;
+    }
+
+    button { font: inherit; }
+
+    .deck {
+      height: 100%;
+      display: grid;
+      grid-template-columns: 128px minmax(0, 1fr) 128px;
+      align-items: stretch;
+      gap: 8px;
+      padding: 16px 12px 14px;
+    }
+
+    .side {
+      position: relative;
+      z-index: 4;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .step-btn {
+      width: 108px;
+      height: 64px;
+      border-radius: 18px;
+      border: 1px solid var(--line);
+      background: transparent;
+      color: white;
+      font-size: 16px;
+      font-weight: 650;
+      cursor: pointer;
+    }
+
+    .step-btn.next {
+      background: var(--yellow);
+      color: #1c1404;
+      border-color: var(--yellow);
+    }
+
+    .step-btn:hover { transform: translateY(-1px); }
+    .step-btn:disabled { opacity: 0.35; cursor: default; transform: none; }
+
+    .center {
+      min-width: 0;
+      min-height: 0;
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr) auto;
+      gap: 10px;
+    }
+
+    .intro { text-align: center; }
+
+    .eyebrow {
+      margin: 0;
+      color: var(--yellow);
+      font-size: 12px;
+      font-weight: 650;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+    }
+
+    .intro h1 {
+      margin: 4px 0 0;
+      font-size: clamp(28px, 3vw, 40px);
+      font-weight: 650;
+      letter-spacing: -0.04em;
+    }
+
+    .who {
+      margin: 2px 0 0;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .window {
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      border-radius: 18px;
+      overflow: hidden;
+      background: #f2f3f5;
+      box-shadow:
+        0 0 0 1px rgba(255, 255, 255, 0.18),
+        0 28px 70px rgba(0, 0, 0, 0.45);
+    }
+
+    .chrome {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      height: 36px;
+      padding: 0 14px;
+      background: #24398f;
+      color: #c5d0e0;
+      font-size: 12px;
+    }
+
+    .dots { display: flex; gap: 6px; }
+    .dots i { width: 8px; height: 8px; border-radius: 50%; display: block; }
+    .dots i:nth-child(1) { background: #ff5f57; }
+    .dots i:nth-child(2) { background: #febc2e; }
+    .dots i:nth-child(3) { background: #28c840; }
+    .chrome b { font-weight: 600; color: white; }
+    .chrome span { margin-left: auto; color: #8ea0b8; }
+
+    iframe {
+      flex: 1;
+      width: 100%;
+      min-height: 0;
+      border: 0;
+      background: #f2f3f5;
+    }
+
+    .cue { text-align: center; min-height: 72px; }
+    .cue h2 {
+      margin: 0;
+      font-size: 22px;
+      letter-spacing: -0.03em;
+      font-weight: 650;
+    }
+    .say { margin: 4px auto 0; max-width: 820px; font-size: 15px; line-height: 1.4; }
+    .tap { margin: 4px 0 0; color: var(--yellow); font-size: 14px; font-weight: 650; }
+    .leave { margin: 2px 0 0; color: #ffd5dc; font-size: 13px; }
+
+    .cover {
+      position: fixed;
+      inset: 0;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      padding: 6vh 7vw 6vh;
+      pointer-events: none;
+      background:
+        linear-gradient(90deg, rgba(8, 12, 28, 0.82) 0%, rgba(8, 12, 28, 0.42) 38%, rgba(8, 12, 28, 0.05) 68%),
+        linear-gradient(180deg, rgba(8, 12, 28, 0.05) 40%, rgba(8, 12, 28, 0.72) 100%),
+        url("/cover-southwest.jpg") center 68% / cover no-repeat;
+    }
+
+    .cover[hidden] { display: none; }
+
+    .cover-copy { max-width: 40rem; }
+
+    .cover h1 {
+      margin: 8px 0 0;
+      font-size: clamp(64px, 8vw, 112px);
+      font-weight: 650;
+      letter-spacing: -0.055em;
+      line-height: 0.88;
+    }
+
+    .cover .deck-line {
+      margin: 12px 0 0;
+      font-size: clamp(24px, 2.4vw, 36px);
+      font-weight: 500;
+      letter-spacing: -0.03em;
+      white-space: nowrap;
+    }
+
+    .cover .who {
+      margin-top: 4vh;
+      color: white;
+      font-size: 20px;
+      font-weight: 600;
+    }
+
+    .cover .who small {
+      display: block;
+      margin-top: 6px;
+      color: var(--muted);
+      font-size: 15px;
+      font-weight: 500;
+    }
+
+    .cover .credit {
+      position: absolute;
+      right: 28px;
+      bottom: 18px;
+      margin: 0;
+      max-width: 280px;
+      color: rgba(255, 255, 255, 0.72);
+      font-size: 11px;
+      line-height: 1.35;
+      text-align: right;
+    }
+
+    @media (max-width: 800px) {
+      .deck { grid-template-columns: 1fr; grid-template-rows: auto 1fr auto; }
+      .side { padding: 4px 0; }
+      .side.back { order: 3; }
+      .side.next { order: 4; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .step-btn { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <section class="cover" id="cover">
+    <div class="cover-copy">
+      <p class="eyebrow">Vibecoding with agentic AI</p>
+      <h1>Southwest</h1>
+      <p class="deck-line">Operations desk</p>
+      <p class="who">
+        Esteban Manuel Jara Noceda
+        <small>MCI ground stop · a person decides</small>
+      </p>
+    </div>
+    <p class="credit">Photograph by Sixflashphoto, CC BY-SA 4.0, via Wikimedia Commons</p>
+  </section>
+  <div class="deck">
+    <div class="side back">
+      <button class="step-btn" type="button" id="back">Back</button>
+    </div>
+    <section class="center">
+      <header class="intro">
+        <p class="eyebrow">Vibecoding with agentic AI</p>
+        <h1>Southwest</h1>
+        <p class="who">Esteban Manuel Jara Noceda · Operations desk</p>
+      </header>
+      <div class="window">
+        <div class="chrome">
+          <div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>
+          <b>Southwest</b>
+          <span id="count">1 / 14</span>
+        </div>
+        <iframe id="desk" title="Southwest operations desk" src="/dispatch/decision"></iframe>
+      </div>
+      <footer class="cue" aria-live="polite">
+        <h2 id="title"></h2>
+        <p class="say" id="say"></p>
+        <p class="tap" id="tap"></p>
+        <p class="leave" id="leave" hidden></p>
+      </footer>
+    </section>
+    <div class="side next">
+      <button class="step-btn next" type="button" id="next">Next</button>
+    </div>
+  </div>
+  <script>
+    const slides = [
+      { cover: true },
+      {
+        title: "The case has not started",
+        say: "MCI ground stop, 12:20. A31 is airborne from Denver. The brief has 158 passengers, 42 connecting, 3 wheelchair, and 4 hours 20 of crew duty. This desk uses the course sheet: 123, 23, 2, and 6 hours. Alternates to read: STL, OMA, DSM, ICT, TUL. Decision stays empty until the agents finish.",
+        tap: "This screen is empty on purpose.",
+        path: "/dispatch/decision",
+        find: (doc) => doc.querySelector("#decision"),
+      },
+      {
+        title: "Press Ground stop",
+        say: "This is the start. Ground stop loads A31 and runs Flight Operations, then Customer Service. The 55 minutes are an exercise margin. Capacity, runway, burn, and handling stay unknown.",
+        tap: "Press Ground stop. The first time, Puter asks you to sign in.",
+        leave: "Leave the tool outage off.",
+        path: "/dispatch/overview",
+        openDock: true,
+        find: (doc) => doc.querySelector("[data-testid='scenario-ground-stop']"),
+      },
+      {
+        title: "Read what came back",
+        say: "Flight Operations read the flight, the crew, and the diversion list. Customer Service drafted a passenger message and did not send it. No alternate is marked safe.",
+        tap: "Wait until the recommendation is on this screen.",
+        path: "/dispatch/decision",
+        find: (doc) => doc.querySelector("[data-testid='recommendation']") || doc.querySelector("#decision"),
+      },
+      {
+        title: "Then you decide",
+        say: "Type your name. Approve records a simulated plan. Reject leaves the stop in place. MCI stays Grounded either way. A31 is not diverted.",
+        tap: "Press Approve simulated plan, or Reject.",
+        path: "/dispatch/decision",
+        find: (doc) => doc.querySelector("[data-testid='approve']"),
+      },
+      {
+        title: "The log is the proof",
+        say: "Audit shows the scenario, the tool calls, the recommendation, and the decision you just made.",
+        tap: "Read the newest lines. Reset Demo starts the same case again.",
+        path: "/dispatch/audit",
+        find: (doc) => doc.querySelector("#audit"),
+      },
+    ];
+
+    const frame = document.querySelector("#desk");
+    let index = 0;
+    let timers = [];
+    let aimGen = 0;
+
+    function later(fn, ms) {
+      const id = setTimeout(fn, ms);
+      timers.push(id);
+    }
+
+    function clearTimers() {
+      timers.forEach(clearTimeout);
+      timers = [];
+    }
+
+    function showPath(path) {
+      const win = frame.contentWindow;
+      if (!win || !path) return;
+      try {
+        if (win.location.pathname === path) return;
+        win.history.pushState(null, "", path);
+        win.dispatchEvent(new PopStateEvent("popstate"));
+      } catch {
+        frame.src = path;
+      }
+    }
+
+    function clearSpot(doc) {
+      doc.getElementById("sw-present-spot")?.remove();
+    }
+
+    function placeSpot(doc, element) {
+      const scroller = element.closest(".app-main");
+      if (scroller) {
+        const top = element.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - 72;
+        scroller.scrollTop = Math.max(0, top);
+      }
+      const rect = element.getBoundingClientRect();
+      if (rect.width < 8 || rect.height < 8) return false;
+      clearSpot(doc);
+      const pad = 10;
+      const x = Math.max(6, rect.left - pad);
+      const y = Math.max(6, rect.top - pad);
+      const w = rect.width + pad * 2;
+      const h = rect.height + pad * 2;
+      const spot = doc.createElementNS("http://www.w3.org/2000/svg", "svg");
+      spot.id = "sw-present-spot";
+      spot.setAttribute("aria-hidden", "true");
+      spot.setAttribute("width", "100%");
+      spot.setAttribute("height", "100%");
+      spot.style.position = "fixed";
+      spot.style.inset = "0";
+      spot.style.zIndex = "100000";
+      spot.style.pointerEvents = "none";
+      spot.style.transition = "opacity 700ms ease";
+      spot.innerHTML = `
+        <defs>
+          <mask id="sw-present-mask">
+            <rect width="100%" height="100%" fill="white"></rect>
+            <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="16" fill="black"></rect>
+          </mask>
+        </defs>
+        <rect width="100%" height="100%" fill="rgba(48, 74, 176, 0.32)" mask="url(#sw-present-mask)"></rect>
+        <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="16" fill="none" stroke="#f9b612" stroke-width="8" opacity="0.35"></rect>
+        <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="16" fill="none" stroke="#f9b612" stroke-width="2.5"></rect>
+      `;
+      doc.body.appendChild(spot);
+      later(() => { spot.style.opacity = "0"; }, 4200);
+      later(() => spot.remove(), 5000);
+      return true;
+    }
+
+    async function aim(slide) {
+      const gen = ++aimGen;
+      clearTimers();
+      const win = frame.contentWindow;
+      if (!win || !slide.find) return;
+      const doc = win.document;
+      clearSpot(doc);
+      const started = Date.now();
+      let dockOpened = false;
+      while (Date.now() - started < 6000) {
+        if (gen !== aimGen) return;
+        if (!doc.body?.innerText.includes("Connecting incident session")) {
+          if (slide.openDock && !dockOpened) {
+            const toggle = doc.querySelector("[data-testid='scenario-dock-toggle']");
+            if (toggle) {
+              if (toggle.getAttribute("aria-expanded") !== "true") toggle.click();
+              dockOpened = true;
+            }
+          }
+          const element = slide.find(doc);
+          if (element && placeSpot(doc, element)) return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 120));
+      }
+    }
+
+    function go(next) {
+      index = Math.max(0, Math.min(slides.length - 1, next));
+      const slide = slides[index];
+      document.querySelector("#cover").hidden = !slide.cover;
+      document.querySelector("#title").textContent = slide.title || "";
+      document.querySelector("#say").textContent = slide.say || "";
+      document.querySelector("#tap").textContent = slide.tap || "";
+      const leave = document.querySelector("#leave");
+      leave.hidden = !slide.leave;
+      leave.textContent = slide.leave || "";
+      const shown = slides.slice(0, index + 1).filter((item) => !item.cover).length;
+      const total = slides.filter((item) => !item.cover).length;
+      document.querySelector("#count").textContent = slide.cover ? "Cover" : `${shown} / ${total}`;
+      document.querySelector("#back").disabled = index === 0;
+      document.querySelector("#next").disabled = index === slides.length - 1;
+      if (slide.cover) {
+        clearTimers();
+        const win = frame.contentWindow;
+        if (win) clearSpot(win.document);
+        return;
+      }
+      showPath(slide.path);
+      void aim(slide);
+    }
+
+    function onKey(event) {
+      const tag = event.target && event.target.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || event.target?.isContentEditable) return;
+      if (event.key === "ArrowRight" || event.key === "PageDown") {
+        event.preventDefault();
+        go(index + 1);
+      } else if (event.key === "ArrowLeft" || event.key === "PageUp") {
+        event.preventDefault();
+        go(index - 1);
+      } else if (event.key === "f" || event.key === "F") {
+        if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+        else document.exitFullscreen?.();
+      }
+    }
+
+    document.querySelector("#back").addEventListener("click", () => go(index - 1));
+    document.querySelector("#next").addEventListener("click", () => go(index + 1));
+    window.addEventListener("keydown", onKey);
+    frame.addEventListener("load", () => {
+      frame.contentWindow.addEventListener("keydown", onKey);
+      if (!slides[index].cover) void aim(slides[index]);
+    });
+
+    go(0);
+  </script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+{
+  "framework": "vite",
+  "functions": {
+    "api/handler.js": {
+      "includeFiles": "server/demo-session.json"
+    }
+  },
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": "/api/handler" },
+    { "source": "/((?!api/)(?!.*\\.).*)", "destination": "/index.html" }
+  ]
+}
