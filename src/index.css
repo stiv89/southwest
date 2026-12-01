@@ -1439,6 +1439,18 @@ h4 {
   line-height: 1.55;
 }
 
+.decision-steps-list {
+  margin: 0;
+  padding-left: 1.2rem;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.decision-steps-list li {
+  margin-bottom: 0.4rem;
+}
+
 .timeline-item,
 .flight-card {
   width: 100%;

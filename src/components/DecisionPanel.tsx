@@ -52,7 +52,10 @@ export function DecisionPanel({
   return (
     <section id="decision" className="card card--panel" aria-labelledby="decision-heading">
       <h2 id="decision-heading">Decision</h2>
-      <p className="lede">AI recommendation, then a human decision, then a simulated record only.</p>
+      <p className="lede">
+        Ground stop runs in Ops Intelligence first. When both agents finish, their merged recommendation appears here. You enter your
+        name and record approve or reject — that is the assignment’s human gate. Nothing is dispatched from this screen.
+      </p>
       {snapshot.outcome && (
         <p className={`outcome outcome-${snapshot.decision}`} data-testid="outcome">
           {snapshot.outcome}
@@ -119,12 +122,18 @@ export function DecisionPanel({
           )}
           <p className="source-line">Sources: {recommendation.sources.join(" · ")}</p>
         </div>
-      ) : (
-        snapshot.phase !== "incomplete" && (
-          <p className="empty">
-            Run the agents to build a recommendation. Nothing is sent or dispatched from this screen.
+      ) : snapshot.phase === "incomplete" ? null : (
+        <div className="decision-steps" data-testid="decision-steps">
+          <p className="empty" style={{ marginBottom: "0.75rem" }}>
+            No recommendation yet. Start the case from Ops Intelligence.
           </p>
-        )
+          <ol className="decision-steps-list">
+            <li>Open Ops Intelligence and choose <strong>Ground stop</strong>.</li>
+            <li>Wait for Flight Operations, then Customer Service.</li>
+            <li>Read the recommendation on this page.</li>
+            <li>Approve or reject — Audit keeps the record either way.</li>
+          </ol>
+        </div>
       )}
       <label className="approver">
         Approver

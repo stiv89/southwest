@@ -9,13 +9,10 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --blue: #304ab0;
-      --yellow: #f9b612;
-      --red: #d5152e;
-      --ink: #f7f8fc;
-      --muted: rgba(255, 255, 255, 0.78);
-      --line: rgba(255, 255, 255, 0.28);
-      color-scheme: dark;
+      --paper: #f1ede4;
+      --ink: #141414;
+      --muted: #5c5850;
+      --line: rgba(20, 20, 20, 0.14);
     }
 
     * { box-sizing: border-box; }
@@ -23,442 +20,786 @@
     html, body {
       margin: 0;
       height: 100%;
-      background:
-        radial-gradient(720px 420px at 12% 0%, rgba(249, 182, 18, 0.28), transparent 58%),
-        radial-gradient(680px 520px at 100% 100%, rgba(213, 21, 46, 0.22), transparent 52%),
-        radial-gradient(980px 640px at 50% 42%, #4466d6, transparent 68%),
-        var(--blue);
+      background: var(--paper);
       color: var(--ink);
       font-family: Inter, "Segoe UI", system-ui, sans-serif;
+      overflow: hidden;
     }
 
-    button { font: inherit; }
-
-    .deck {
-      height: 100%;
-      display: grid;
-      grid-template-columns: 128px minmax(0, 1fr) 128px;
-      align-items: stretch;
-      gap: 8px;
-      padding: 16px 12px 14px;
-    }
-
-    .side {
-      position: relative;
-      z-index: 4;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .step-btn {
-      width: 108px;
-      height: 64px;
-      border-radius: 18px;
+    button {
+      font: inherit;
+      cursor: pointer;
       border: 1px solid var(--line);
       background: transparent;
-      color: white;
-      font-size: 16px;
-      font-weight: 650;
-      cursor: pointer;
+      color: var(--ink);
+      border-radius: 999px;
+      padding: 12px 22px;
+      font-weight: 600;
+      font-size: 14px;
     }
 
-    .step-btn.next {
-      background: var(--yellow);
-      color: #1c1404;
-      border-color: var(--yellow);
-    }
+    button:disabled { opacity: 0.3; cursor: default; }
 
-    .step-btn:hover { transform: translateY(-1px); }
-    .step-btn:disabled { opacity: 0.35; cursor: default; transform: none; }
-
-    .center {
-      min-width: 0;
-      min-height: 0;
-      display: grid;
-      grid-template-rows: auto minmax(0, 1fr) auto;
-      gap: 10px;
-    }
-
-    .intro { text-align: center; }
-
-    .eyebrow {
-      margin: 0;
-      color: var(--yellow);
-      font-size: 12px;
-      font-weight: 650;
-      letter-spacing: 0.16em;
-      text-transform: uppercase;
-    }
-
-    .intro h1 {
-      margin: 4px 0 0;
-      font-size: clamp(28px, 3vw, 40px);
-      font-weight: 650;
-      letter-spacing: -0.04em;
-    }
-
-    .who {
-      margin: 2px 0 0;
-      color: var(--muted);
-      font-size: 13px;
-    }
-
-    .window {
-      min-height: 0;
-      display: flex;
-      flex-direction: column;
-      border-radius: 18px;
-      overflow: hidden;
-      background: #f2f3f5;
-      box-shadow:
-        0 0 0 1px rgba(255, 255, 255, 0.18),
-        0 28px 70px rgba(0, 0, 0, 0.45);
-    }
-
-    .chrome {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      height: 36px;
-      padding: 0 14px;
-      background: #24398f;
-      color: #c5d0e0;
-      font-size: 12px;
-    }
-
-    .dots { display: flex; gap: 6px; }
-    .dots i { width: 8px; height: 8px; border-radius: 50%; display: block; }
-    .dots i:nth-child(1) { background: #ff5f57; }
-    .dots i:nth-child(2) { background: #febc2e; }
-    .dots i:nth-child(3) { background: #28c840; }
-    .chrome b { font-weight: 600; color: white; }
-    .chrome span { margin-left: auto; color: #8ea0b8; }
-
-    iframe {
-      flex: 1;
-      width: 100%;
-      min-height: 0;
-      border: 0;
-      background: #f2f3f5;
-    }
-
-    .cue { text-align: center; min-height: 72px; }
-    .cue h2 {
-      margin: 0;
-      font-size: 22px;
-      letter-spacing: -0.03em;
-      font-weight: 650;
-    }
-    .say { margin: 4px auto 0; max-width: 820px; font-size: 15px; line-height: 1.4; }
-    .tap { margin: 4px 0 0; color: var(--yellow); font-size: 14px; font-weight: 650; }
-    .leave { margin: 2px 0 0; color: #ffd5dc; font-size: 13px; }
-
-    .cover {
+    .nav {
       position: fixed;
       inset: 0;
-      z-index: 2;
-      display: flex;
-      flex-direction: column;
-      justify-content: flex-end;
-      padding: 6vh 7vw 6vh;
+      z-index: 30;
       pointer-events: none;
-      background:
-        linear-gradient(90deg, rgba(8, 12, 28, 0.82) 0%, rgba(8, 12, 28, 0.42) 38%, rgba(8, 12, 28, 0.05) 68%),
-        linear-gradient(180deg, rgba(8, 12, 28, 0.05) 40%, rgba(8, 12, 28, 0.72) 100%),
-        url("/cover-southwest.jpg") center 68% / cover no-repeat;
     }
 
-    .cover[hidden] { display: none; }
+    .nav button {
+      pointer-events: auto;
+      position: absolute;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 52px;
+      height: 52px;
+      padding: 0;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.42);
+      background: rgba(255, 255, 255, 0.34);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08);
+      color: var(--ink);
+    }
 
-    .cover-copy { max-width: 40rem; }
+    .nav button svg { display: block; }
 
-    .cover h1 {
-      margin: 8px 0 0;
-      font-size: clamp(64px, 8vw, 112px);
-      font-weight: 650;
-      letter-spacing: -0.055em;
+    .nav .prev { left: max(16px, 2vw); }
+    .nav .next { right: max(16px, 2vw); }
+
+    body[data-face="photo"] .nav button {
+      border-color: rgba(255, 255, 255, 0.45);
+      background: rgba(8, 12, 28, 0.32);
+      color: #fff;
+    }
+
+    .count {
+      position: fixed;
+      top: max(18px, 2.5vh);
+      left: max(24px, 3vw);
+      z-index: 30;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+    }
+
+    .deck { height: 100%; }
+
+    .slide {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      background: var(--paper);
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 280ms ease;
+    }
+
+    .slide.is-on {
+      opacity: 1;
+      visibility: visible;
+      z-index: 1;
+    }
+
+    .slide.cover {
+      color: white;
+      align-items: end;
+      padding: 0 0 9vh max(24px, 6vw);
+      background:
+        linear-gradient(90deg, rgba(8, 10, 18, 0.78) 0%, rgba(8, 10, 18, 0.35) 45%, transparent 72%),
+        linear-gradient(180deg, transparent 35%, rgba(8, 10, 18, 0.55) 100%),
+        url("/cover-southwest.jpg") center 70% / cover no-repeat;
+    }
+
+    .slide.cover .count { color: rgba(255, 255, 255, 0.9); }
+
+    .brand-mini {
+      margin: 0 0 10px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: rgba(255, 255, 255, 0.75);
+    }
+
+    .mega {
+      margin: 0;
+      font-size: clamp(56px, 11vw, 120px);
+      font-weight: 600;
+      letter-spacing: -0.05em;
       line-height: 0.88;
     }
 
-    .cover .deck-line {
-      margin: 12px 0 0;
-      font-size: clamp(24px, 2.4vw, 36px);
+    .mega span { display: block; }
+
+    .byline {
+      margin: 22px 0 0;
+      font-size: 18px;
       font-weight: 500;
-      letter-spacing: -0.03em;
-      white-space: nowrap;
+      max-width: 28rem;
     }
 
-    .cover .who {
-      margin-top: 4vh;
-      color: white;
-      font-size: 20px;
+    .byline small {
+      display: block;
+      margin-top: 6px;
+      font-size: 14px;
+      color: rgba(255, 255, 255, 0.72);
+    }
+
+    .credit {
+      position: absolute;
+      right: 20px;
+      bottom: 14px;
+      margin: 0;
+      font-size: 10px;
+      color: rgba(255, 255, 255, 0.65);
+      text-align: right;
+      max-width: 240px;
+      line-height: 1.35;
+    }
+
+    .split {
+      grid-template-columns: minmax(300px, 0.95fr) 1.05fr;
+    }
+
+    .split.flip { grid-template-columns: 1.05fr minmax(300px, 0.95fr); }
+    .split.flip .copy { order: 2; }
+
+    .copy {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 8vh max(48px, 8vw) 8vh max(72px, 9vw);
+    }
+
+    .split.flip .copy { padding: 8vh max(72px, 9vw) 8vh max(48px, 8vw); }
+
+    .title {
+      margin: 8px 0 0;
+      font-size: clamp(40px, 5vw, 72px);
+      font-weight: 600;
+      letter-spacing: -0.045em;
+      line-height: 0.95;
+    }
+
+    .title span { display: block; }
+
+    .body {
+      margin: 22px 0 0;
+      max-width: 34rem;
+      font-size: 17px;
+      line-height: 1.5;
+      font-weight: 400;
+      color: var(--muted);
+    }
+
+    .body strong { color: var(--ink); font-weight: 600; }
+
+    .body p { margin: 0 0 12px; }
+    .body p:last-child { margin: 0; }
+
+    .photo {
+      margin: 0;
+      min-height: 0;
+      overflow: hidden;
+      background: #e8e4dc;
+    }
+
+    .photo img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .photo.contain img {
+      object-fit: contain;
+      object-position: center;
+      background: #faf8f4;
+    }
+
+    .sheet {
+      padding: 7vh max(72px, 9vw) 6vh;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 28px;
+      margin-top: 36px;
+      max-width: 1100px;
+    }
+
+    .grid-4 article h3 {
+      margin: 0 0 8px;
+      font-size: 15px;
       font-weight: 600;
     }
 
-    .cover .who small {
-      display: block;
-      margin-top: 6px;
-      color: var(--muted);
-      font-size: 15px;
-      font-weight: 500;
-    }
-
-    .cover .credit {
-      position: absolute;
-      right: 28px;
-      bottom: 18px;
+    .grid-4 article p {
       margin: 0;
-      max-width: 280px;
-      color: rgba(255, 255, 255, 0.72);
-      font-size: 11px;
+      font-size: 14px;
+      line-height: 1.45;
+      color: var(--muted);
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 40px;
+      margin-top: 32px;
+      max-width: 960px;
+    }
+
+    .grid-2 article h3 {
+      margin: 0 0 12px;
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+    }
+
+    .grid-2 article ul {
+      margin: 0;
+      padding: 0 0 0 18px;
+      font-size: 14px;
+      line-height: 1.55;
+      color: var(--muted);
+    }
+
+    .grid-2 article li { margin-bottom: 8px; }
+    .grid-2 article li:last-child { margin-bottom: 0; }
+
+    .tools-compact article ul strong { color: var(--ink); font-weight: 600; }
+
+    .phase-list {
+      margin-top: 28px;
+      max-width: 720px;
+      display: grid;
+      gap: 14px;
+    }
+
+    .phase-list .box p {
+      margin: 6px 0 0;
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+
+    .arch {
+      margin-top: 32px;
+      display: grid;
+      gap: 14px;
+      max-width: 720px;
+    }
+
+    .arch-row {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .box {
+      border: 1px solid var(--line);
+      background: white;
+      border-radius: 10px;
+      padding: 14px 16px;
+      font-size: 14px;
       line-height: 1.35;
+    }
+
+    .box strong { display: block; font-size: 15px; margin-bottom: 4px; }
+
+    .box.muted { background: transparent; text-align: center; border-style: dashed; color: var(--muted); font-size: 13px; }
+
+    .arrow {
+      text-align: center;
+      color: var(--muted);
+      font-size: 18px;
+    }
+
+    .arch.compact { margin-top: 20px; gap: 10px; max-width: 520px; }
+    .arch.compact .box { padding: 10px 12px; font-size: 13px; }
+
+    .slide.split .ops-stage {
+      min-height: 0;
+      height: 100%;
+    }
+
+    .ops-stage {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 22px;
+      padding: 6vh 8vw;
+      background: #e9e5dd;
+    }
+
+    .ops-panel {
+      width: min(400px, 92%);
+      background: #fff;
+      border-radius: 22px;
+      box-shadow: 0 24px 64px rgba(15, 20, 40, 0.1);
+      padding: 18px 18px 14px;
+    }
+
+    .ops-panel-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .ops-panel-head h3 {
+      margin: 0;
+      font-size: 22px;
+      font-weight: 600;
+      letter-spacing: -0.03em;
+    }
+
+    .ops-panel-head p {
+      margin: 6px 0 0;
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.35;
+    }
+
+    .ops-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .ops-pills span {
+      font-size: 13px;
+      font-weight: 600;
+      padding: 8px 14px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      color: var(--muted);
+    }
+
+    .ops-pills span.on {
+      border-color: #b8c8f8;
+      background: #edf1fd;
+      color: #24398f;
+    }
+
+    .ops-chat-idle {
+      font-size: 13px;
+      color: #9a958c;
+      text-align: center;
+      margin: 18px 0 14px;
+    }
+
+    .ops-input {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 6px 6px 6px 16px;
+      font-size: 13px;
+      color: #9a958c;
+    }
+
+    .ops-input i {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: #edf0f5;
+      display: block;
+    }
+
+    .ops-launcher {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    .ops-launcher-btn {
+      width: 56px;
+      height: 56px;
+      border-radius: 18px;
+      background: #fff;
+      box-shadow: 0 14px 36px rgba(48, 74, 176, 0.16);
+      display: grid;
+      place-items: center;
+    }
+
+    .ops-launcher-btn span {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: conic-gradient(from 210deg, #304ab0, #829ef7, #f9b612, #d5152e, #304ab0);
+    }
+
+    .demo-qr .qr-wrap {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 32px;
+      align-items: center;
+      margin-top: 28px;
+      max-width: 680px;
+    }
+
+    .demo-qr img.qr {
+      width: 200px;
+      height: 200px;
+      border-radius: 8px;
+    }
+
+    .demo-qr a {
+      color: var(--ink);
+      font-weight: 600;
+      text-decoration: none;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .slide.embed {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 44px 48px 56px;
+    }
+
+    .embed-shell {
+      width: min(1120px, 90vw);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .embed-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+    }
+
+    .embed-head h2 {
+      margin: 0;
+      font-size: clamp(28px, 3vw, 36px);
+      font-weight: 600;
+      letter-spacing: -0.03em;
+    }
+
+    .embed-note {
+      margin: 0;
+      font-size: 13px;
+      color: var(--muted);
       text-align: right;
+      max-width: 320px;
+      line-height: 1.35;
     }
 
-    @media (max-width: 800px) {
-      .deck { grid-template-columns: 1fr; grid-template-rows: auto 1fr auto; }
-      .side { padding: 4px 0; }
-      .side.back { order: 3; }
-      .side.next { order: 4; }
+    .embed-frame {
+      height: min(70vh, 720px);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      overflow: hidden;
+      background: #f2f3f5;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.08);
     }
 
-    @media (prefers-reduced-motion: reduce) {
-      .step-btn { transition: none; }
+    .embed-frame iframe {
+      width: 100%;
+      height: 100%;
+      border: 0;
+    }
+
+    .closing.split .copy { max-width: none; }
+
+    @media (max-width: 900px) {
+      .split, .split.flip { grid-template-columns: 1fr; }
+      .split.flip .copy { order: 0; }
+      .copy, .split.flip .copy, .sheet { padding: 6vh 7vw 4vh; }
+      .photo { height: 34vh; }
+      .grid-4 { grid-template-columns: 1fr 1fr; }
+      .grid-2 { grid-template-columns: 1fr; gap: 28px; }
+      .arch-row { grid-template-columns: 1fr; }
+      .arrow { transform: rotate(90deg); }
+      .demo-qr .qr-wrap { grid-template-columns: 1fr; }
+      .slide.embed { padding: 40px 6vw 48px; }
+      .embed-frame { height: min(58vh, 520px); }
     }
   </style>
 </head>
 <body>
-  <section class="cover" id="cover">
-    <div class="cover-copy">
-      <p class="eyebrow">Vibecoding with agentic AI</p>
-      <h1>Southwest</h1>
-      <p class="deck-line">Operations desk</p>
-      <p class="who">
-        Esteban Manuel Jara Noceda
-        <small>MCI ground stop · a person decides</small>
-      </p>
-    </div>
-    <p class="credit">Photograph by Sixflashphoto, CC BY-SA 4.0, via Wikimedia Commons</p>
-  </section>
-  <div class="deck">
-    <div class="side back">
-      <button class="step-btn" type="button" id="back">Back</button>
-    </div>
-    <section class="center">
-      <header class="intro">
-        <p class="eyebrow">Vibecoding with agentic AI</p>
-        <h1>Southwest</h1>
-        <p class="who">Esteban Manuel Jara Noceda · Operations desk</p>
-      </header>
-      <div class="window">
-        <div class="chrome">
-          <div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>
-          <b>Southwest</b>
-          <span id="count">1 / 14</span>
-        </div>
-        <iframe id="desk" title="Southwest operations desk" src="/dispatch/decision"></iframe>
+  <p class="count" id="count">01 / 11</p>
+  <nav class="nav" aria-label="Slide navigation">
+    <button type="button" class="prev" id="back" disabled aria-label="Previous slide">
+      <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z"/></svg>
+    </button>
+    <button type="button" class="next" id="next" aria-label="Next slide">
+      <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m10 6-1.41 1.41L13.17 12l-4.58 4.59L10 18l6-6z"/></svg>
+    </button>
+  </nav>
+
+  <main class="deck" id="deck">
+    <section class="slide cover is-on" data-i="0">
+      <div>
+        <p class="brand-mini">Vibecoding with agentic AI</p>
+        <h1 class="mega"><span>southwest</span></h1>
+        <p class="byline">
+          Esteban Manuel Jara Noceda
+          <small>Phase 1 stakeholder briefing · AI for weather-driven airport disruption</small>
+        </p>
       </div>
-      <footer class="cue" aria-live="polite">
-        <h2 id="title"></h2>
-        <p class="say" id="say"></p>
-        <p class="tap" id="tap"></p>
-        <p class="leave" id="leave" hidden></p>
-      </footer>
+      <p class="credit">Photo: Sixflashphoto, CC BY-SA 4.0, Wikimedia Commons</p>
     </section>
-    <div class="side next">
-      <button class="step-btn next" type="button" id="next">Next</button>
-    </div>
-  </div>
+
+    <section class="slide split" data-i="1">
+      <div class="copy">
+        <h2 class="title"><span>about</span><span>this project</span></h2>
+        <div class="body">
+          <p><strong>Problem we target:</strong> when weather and FAA programs delay or stop traffic, crews and coordinators must act fast on incomplete data — without inventing runway status or passenger outcomes.</p>
+          <p><strong>Phase 1 (3 months):</strong> a prototype ops desk for one concrete case — <strong>MCI</strong> ground stop, flight <strong>A31</strong> still airborne from Denver. Two agents, local tools, human approve/reject. Not dispatch, not ATC, not live passenger messaging.</p>
+        </div>
+      </div>
+      <figure class="photo"><img src="/cover-southwest.jpg" alt="Southwest aircraft on the runway" /></figure>
+    </section>
+
+    <section class="slide split flip" data-i="2">
+      <figure class="photo"><img src="/cover-southwest.jpg" alt="" style="object-position: 40% 60%;" /></figure>
+      <div class="copy">
+        <h2 class="title"><span>the</span><span>case</span></h2>
+        <div class="body">
+          <p><strong>Wednesday, 12:20.</strong> Severe weather upstream triggers FAA flow programs; a ground delay becomes a <strong>ground stop</strong>. Aircraft on the ground cannot depart toward MCI.</p>
+          <p>A31 is already in the air. Alternates to read: <strong>STL, OMA, DSM, ICT, TUL</strong>. The brief does not say which one is safe.</p>
+          <p>Capacity, runway, fuel burn, and ground handling stay unknown on purpose.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide sheet" data-i="3">
+      <h2 class="title"><span>my</span><span>approach</span></h2>
+      <div class="body">
+        <p><strong>Do not fill gaps with fiction.</strong> If a tool does not return runway or capacity, the UI keeps that gap visible.</p>
+        <p><strong>Split the work.</strong> Operations reads the airplane and alternates. Customer Service reads passengers and writes a draft message that is not sent.</p>
+        <p><strong>Keep a human gate.</strong> Approve only records a simulated plan. Reject leaves the stop in place. The audit log is the proof for class.</p>
+      </div>
+    </section>
+
+    <section class="slide split flip" data-i="4">
+      <figure class="photo">
+        <img src="/architecture-mci.jpg?v=1" alt="MCI new terminal interior" />
+      </figure>
+      <div class="copy">
+        <h2 class="title"><span>agent</span><span>architecture</span></h2>
+        <div class="body">
+          <p>One orchestrator, two agents, one recommendation. Puter only rewrites text after the tools answer — it never picks an airport.</p>
+        </div>
+        <div class="arch compact">
+          <div class="box muted">Ground stop in Ops Intelligence</div>
+          <div class="arrow">↓</div>
+          <div class="box"><strong>Orchestrator</strong>Flight Ops, then Customer Service · merge</div>
+          <div class="arch-row">
+            <div class="box"><strong>Flight Ops</strong>Mock tools · unknowns stay unknown</div>
+            <span class="arrow">→</span>
+            <div class="box"><strong>Customer Service</strong>Passenger tools · draft not sent</div>
+          </div>
+          <div class="arrow">↓</div>
+          <div class="box"><strong>Decision + Audit</strong>Your name · approve or reject · record only</div>
+        </div>
+        <p class="body" style="margin-top: 16px; font-size: 13px;">Photo: Colin Curwen, CC BY-SA 2.0, Wikimedia Commons</p>
+      </div>
+    </section>
+
+    <section class="slide sheet" data-i="5">
+      <h2 class="title"><span>tools</span><span>overview</span></h2>
+      <div class="body">
+        <p>Mock tools in <strong>src/tools</strong> — every payload is labeled <strong>simulated</strong> or <strong>course fact</strong>. Flight Ops runs first; Customer Service sees the same alternates, not a ranked winner.</p>
+      </div>
+      <div class="grid-2 tools-compact">
+        <article>
+          <h3>Flight Operations</h3>
+          <ul>
+            <li><strong>getFlightStatus</strong> — A31 airborne, DEN→MCI, counts from the brief</li>
+            <li><strong>getAirportStatus</strong> — MCI grounded; null capacity/runway when missing</li>
+            <li><strong>getCrewConstraints</strong> — duty time from workbook, not live tracking</li>
+            <li><strong>getDiversionOptions</strong> — STL, OMA, DSM, ICT, TUL; feasibility unknown</li>
+            <li><strong>evaluateOperationalImpact</strong> — risks per alternate, no “safe” airport</li>
+          </ul>
+        </article>
+        <article>
+          <h3>Customer Service</h3>
+          <ul>
+            <li><strong>getPassengerImpact</strong> — totals, wheelchair count from scenario JSON</li>
+            <li><strong>getConnectionImpact</strong> — connecting pax; qualitative misconnect risk</li>
+            <li><strong>getAvailableAssistance</strong> — hotels/transport unknown when not in data</li>
+            <li><strong>draftCustomerUpdate</strong> — review-only wording; <strong>sent: false</strong></li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <section class="slide split" data-i="6">
+      <div class="copy">
+        <h2 class="title"><span>the</span><span>desk</span></h2>
+        <div class="body">
+          <p>You do not hunt through menus. Tap <strong>Ops</strong>, pick <strong>Ground stop</strong>, and the agents run from there. Decision and Audit are normal sidebar pages once the case is loaded.</p>
+          <p>React + Vite on the front, mock tools on the back, course JSON for facts.</p>
+        </div>
+      </div>
+      <div class="ops-stage">
+        <img src="/brand/southwest-logo.jpg" alt="Southwest" width="120" style="border-radius: 8px;" />
+        <div class="ops-panel" aria-hidden="true">
+          <div class="ops-panel-head">
+            <div>
+              <h3>Ops Intelligence</h3>
+              <p>Questions, disruptions, or pick <strong>Ground stop</strong>.</p>
+            </div>
+          </div>
+          <div class="ops-pills">
+            <span>Normal</span>
+            <span>A31 late</span>
+            <span class="on">Ground stop</span>
+          </div>
+          <p class="ops-chat-idle">MCI ground stop — flight A31 airborne from DEN</p>
+          <div class="ops-input"><span>Message Ops Intelligence…</span> <i></i></div>
+        </div>
+        <div class="ops-launcher">
+          <div class="ops-launcher-btn" aria-hidden="true"><span></span></div>
+          Ops
+        </div>
+      </div>
+    </section>
+
+    <section class="slide sheet" data-i="7">
+      <h2 class="title"><span>challenges</span><span>& wins</span></h2>
+      <div class="body">
+        <p>What slowed us down and what we shipped anyway for this classroom simulation.</p>
+      </div>
+      <div class="grid-2">
+        <article>
+          <h3>Challenges</h3>
+          <ul>
+            <li>Course data stops at alternate codes — no safe ranking without policy we were not allowed to fake.</li>
+            <li>Puter for wording only; sign-in friction on first agent run in the room.</li>
+            <li>Splitting Flight Ops and Customer Service without one agent “picking” an airport.</li>
+            <li>Keeping MCI grounded and audit honest even after Approve.</li>
+          </ul>
+        </article>
+        <article>
+          <h3>Achievements</h3>
+          <ul>
+            <li>Two-agent pipeline with orchestrator merge and full execution + audit trail.</li>
+            <li>Unknown fields stay visible in UI and tool payloads — no synthetic capacity or runway.</li>
+            <li>Ops Intelligence entry: Ground stop scenario, Decision gate, tool-outage demo path.</li>
+            <li>Deployable prototype + this deck with live demo on <strong>southwest-six.vercel.app</strong>.</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <section class="slide sheet demo-qr" data-i="8">
+      <h2 class="title"><span>live</span><span>demo</span></h2>
+      <div class="body">
+        <p>Next slide opens the app here. On your phone, scan this for production.</p>
+        <p>Walk: <strong>Ground stop</strong> → wait → <strong>Decision</strong> → name → approve or reject → <strong>Audit</strong>.</p>
+      </div>
+      <div class="qr-wrap">
+        <img class="qr" src="/qr-vercel.png?v=1" width="200" height="200" alt="QR code for southwest-six.vercel.app" />
+        <div class="body">
+          <p><a href="https://southwest-six.vercel.app" target="_blank" rel="noopener">southwest-six.vercel.app</a></p>
+          <p style="margin-top: 12px;">First agent run may ask for Puter sign-in. Leave tool outage off unless you are showing a failed diversion tool.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide embed" data-i="9" data-embed>
+      <div class="embed-shell">
+        <div class="embed-head">
+          <h2>try the desk</h2>
+          <p class="embed-note">Click inside and use the app. Round buttons on the sides still change slides.</p>
+        </div>
+        <div class="embed-frame">
+          <iframe id="desk" title="Southwest operations desk" src="https://southwest-six.vercel.app/dispatch/overview"></iframe>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide sheet" data-i="10">
+      <h2 class="title"><span>phase</span><span>2 ask</span></h2>
+      <div class="body">
+        <p>If stakeholders fund the next quarter, we would extend the same human-in-the-loop pattern — not automate dispatch.</p>
+      </div>
+      <div class="phase-list">
+        <div class="box"><strong>Richer disruption inputs</strong><p>Weather products, EDCT/GI data feeds, and airline policy rules so alternates can be scored with explicit gaps.</p></div>
+        <div class="box"><strong>Pilot with ops supervisors</strong><p>Shadow mode on historical ground stops; measure time-to-recommendation and override rate.</p></div>
+        <div class="box"><strong>Integrations (sandbox)</strong><p>Deeper crew and passenger mocks, optional messaging dry-run — still no production send without approval.</p></div>
+      </div>
+    </section>
+
+    <section class="slide split closing" data-i="11">
+      <div class="copy">
+        <h2 class="title"><span>thanks</span></h2>
+        <div class="body">
+          <p>Phase 1 prototype: agent-assisted ops for weather-driven disruption, demonstrated on the MCI ground stop. Questions welcome — happy to rerun the demo.</p>
+          <p><strong>Esteban Manuel Jara Noceda</strong><br />ID701 · GitHub: stiv89/southwest</p>
+        </div>
+      </div>
+      <figure class="photo"><img src="/cover-southwest.jpg" alt="" style="object-position: 55% 65%;" /></figure>
+    </section>
+  </main>
+
   <script>
-    const slides = [
-      { cover: true },
-      {
-        title: "The case has not started",
-        say: "MCI ground stop, 12:20. A31 is airborne from Denver. The brief has 158 passengers, 42 connecting, 3 wheelchair, and 4 hours 20 of crew duty. This desk uses the course sheet: 123, 23, 2, and 6 hours. Alternates to read: STL, OMA, DSM, ICT, TUL. Decision stays empty until the agents finish.",
-        tap: "This screen is empty on purpose.",
-        path: "/dispatch/decision",
-        find: (doc) => doc.querySelector("#decision"),
-      },
-      {
-        title: "Press Ground stop",
-        say: "This is the start. Ground stop loads A31 and runs Flight Operations, then Customer Service. The 55 minutes are an exercise margin. Capacity, runway, burn, and handling stay unknown.",
-        tap: "Press Ground stop. The first time, Puter asks you to sign in.",
-        leave: "Leave the tool outage off.",
-        path: "/dispatch/overview",
-        openDock: true,
-        find: (doc) => doc.querySelector("[data-testid='scenario-ground-stop']"),
-      },
-      {
-        title: "Read what came back",
-        say: "Flight Operations read the flight, the crew, and the diversion list. Customer Service drafted a passenger message and did not send it. No alternate is marked safe.",
-        tap: "Wait until the recommendation is on this screen.",
-        path: "/dispatch/decision",
-        find: (doc) => doc.querySelector("[data-testid='recommendation']") || doc.querySelector("#decision"),
-      },
-      {
-        title: "Then you decide",
-        say: "Type your name. Approve records a simulated plan. Reject leaves the stop in place. MCI stays Grounded either way. A31 is not diverted.",
-        tap: "Press Approve simulated plan, or Reject.",
-        path: "/dispatch/decision",
-        find: (doc) => doc.querySelector("[data-testid='approve']"),
-      },
-      {
-        title: "The log is the proof",
-        say: "Audit shows the scenario, the tool calls, the recommendation, and the decision you just made.",
-        tap: "Read the newest lines. Reset Demo starts the same case again.",
-        path: "/dispatch/audit",
-        find: (doc) => doc.querySelector("#audit"),
-      },
-    ];
-
-    const frame = document.querySelector("#desk");
+    const slides = [...document.querySelectorAll(".slide")];
     let index = 0;
-    let timers = [];
-    let aimGen = 0;
 
-    function later(fn, ms) {
-      const id = setTimeout(fn, ms);
-      timers.push(id);
+    function label(n) {
+      return `${String(n + 1).padStart(2, "0")} / ${String(slides.length).padStart(2, "0")}`;
     }
 
-    function clearTimers() {
-      timers.forEach(clearTimeout);
-      timers = [];
-    }
-
-    function showPath(path) {
-      const win = frame.contentWindow;
-      if (!win || !path) return;
-      try {
-        if (win.location.pathname === path) return;
-        win.history.pushState(null, "", path);
-        win.dispatchEvent(new PopStateEvent("popstate"));
-      } catch {
-        frame.src = path;
-      }
-    }
-
-    function clearSpot(doc) {
-      doc.getElementById("sw-present-spot")?.remove();
-    }
-
-    function placeSpot(doc, element) {
-      const scroller = element.closest(".app-main");
-      if (scroller) {
-        const top = element.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - 72;
-        scroller.scrollTop = Math.max(0, top);
-      }
-      const rect = element.getBoundingClientRect();
-      if (rect.width < 8 || rect.height < 8) return false;
-      clearSpot(doc);
-      const pad = 10;
-      const x = Math.max(6, rect.left - pad);
-      const y = Math.max(6, rect.top - pad);
-      const w = rect.width + pad * 2;
-      const h = rect.height + pad * 2;
-      const spot = doc.createElementNS("http://www.w3.org/2000/svg", "svg");
-      spot.id = "sw-present-spot";
-      spot.setAttribute("aria-hidden", "true");
-      spot.setAttribute("width", "100%");
-      spot.setAttribute("height", "100%");
-      spot.style.position = "fixed";
-      spot.style.inset = "0";
-      spot.style.zIndex = "100000";
-      spot.style.pointerEvents = "none";
-      spot.style.transition = "opacity 700ms ease";
-      spot.innerHTML = `
-        <defs>
-          <mask id="sw-present-mask">
-            <rect width="100%" height="100%" fill="white"></rect>
-            <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="16" fill="black"></rect>
-          </mask>
-        </defs>
-        <rect width="100%" height="100%" fill="rgba(48, 74, 176, 0.32)" mask="url(#sw-present-mask)"></rect>
-        <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="16" fill="none" stroke="#f9b612" stroke-width="8" opacity="0.35"></rect>
-        <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="16" fill="none" stroke="#f9b612" stroke-width="2.5"></rect>
-      `;
-      doc.body.appendChild(spot);
-      later(() => { spot.style.opacity = "0"; }, 4200);
-      later(() => spot.remove(), 5000);
-      return true;
-    }
-
-    async function aim(slide) {
-      const gen = ++aimGen;
-      clearTimers();
-      const win = frame.contentWindow;
-      if (!win || !slide.find) return;
-      const doc = win.document;
-      clearSpot(doc);
-      const started = Date.now();
-      let dockOpened = false;
-      while (Date.now() - started < 6000) {
-        if (gen !== aimGen) return;
-        if (!doc.body?.innerText.includes("Connecting incident session")) {
-          if (slide.openDock && !dockOpened) {
-            const toggle = doc.querySelector("[data-testid='scenario-dock-toggle']");
-            if (toggle) {
-              if (toggle.getAttribute("aria-expanded") !== "true") toggle.click();
-              dockOpened = true;
-            }
-          }
-          const element = slide.find(doc);
-          if (element && placeSpot(doc, element)) return;
-        }
-        await new Promise((resolve) => setTimeout(resolve, 120));
-      }
-    }
-
-    function go(next) {
+    function show(next) {
       index = Math.max(0, Math.min(slides.length - 1, next));
-      const slide = slides[index];
-      document.querySelector("#cover").hidden = !slide.cover;
-      document.querySelector("#title").textContent = slide.title || "";
-      document.querySelector("#say").textContent = slide.say || "";
-      document.querySelector("#tap").textContent = slide.tap || "";
-      const leave = document.querySelector("#leave");
-      leave.hidden = !slide.leave;
-      leave.textContent = slide.leave || "";
-      const shown = slides.slice(0, index + 1).filter((item) => !item.cover).length;
-      const total = slides.filter((item) => !item.cover).length;
-      document.querySelector("#count").textContent = slide.cover ? "Cover" : `${shown} / ${total}`;
-      document.querySelector("#back").disabled = index === 0;
-      document.querySelector("#next").disabled = index === slides.length - 1;
-      if (slide.cover) {
-        clearTimers();
-        const win = frame.contentWindow;
-        if (win) clearSpot(win.document);
-        return;
-      }
-      showPath(slide.path);
-      void aim(slide);
+      slides.forEach((slide, i) => slide.classList.toggle("is-on", i === index));
+      document.getElementById("count").textContent = label(index);
+      document.getElementById("back").disabled = index === 0;
+      document.getElementById("next").disabled = index === slides.length - 1;
+      document.body.style.background = slides[index].classList.contains("cover") ? "#0e1018" : "var(--paper)";
+      document.getElementById("count").style.color = slides[index].classList.contains("cover") ? "rgba(255,255,255,0.9)" : "var(--ink)";
     }
 
     function onKey(event) {
-      const tag = event.target && event.target.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || event.target?.isContentEditable) return;
       if (event.key === "ArrowRight" || event.key === "PageDown") {
         event.preventDefault();
-        go(index + 1);
+        show(index + 1);
       } else if (event.key === "ArrowLeft" || event.key === "PageUp") {
         event.preventDefault();
-        go(index - 1);
+        show(index - 1);
       } else if (event.key === "f" || event.key === "F") {
         if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
         else document.exitFullscreen?.();
       }
     }
 
-    document.querySelector("#back").addEventListener("click", () => go(index - 1));
-    document.querySelector("#next").addEventListener("click", () => go(index + 1));
+    document.getElementById("back").addEventListener("click", () => show(index - 1));
+    document.getElementById("next").addEventListener("click", () => show(index + 1));
     window.addEventListener("keydown", onKey);
-    frame.addEventListener("load", () => {
-      frame.contentWindow.addEventListener("keydown", onKey);
-      if (!slides[index].cover) void aim(slides[index]);
-    });
 
-    go(0);
+    const desk = document.getElementById("desk");
+    if (desk) {
+      const local = location.hostname === "localhost" || location.hostname === "127.0.0.1";
+      desk.src = local ? "/dispatch/overview" : "https://southwest-six.vercel.app/dispatch/overview";
+    }
+
+    show(0);
   </script>
 </body>
 </html>

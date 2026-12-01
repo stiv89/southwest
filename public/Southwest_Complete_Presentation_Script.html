@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Southwest Agentic Ops — Presentation Script</title>
+  <style>
+    body { background: #eee; margin: 0; color: #111; font: 12pt/1.6 "Times New Roman", Times, serif; }
+    main { max-width: 710px; margin: 28px auto; background: white; padding: 56px 64px; box-shadow: 0 1px 6px #0002; }
+    h1 { font-size: 22pt; text-align: center; margin: 0; }
+    header p { text-align: center; margin: 4px 0 30px; }
+    h2 { font-size: 14pt; margin: 28px 0 10px; break-after: avoid; }
+    p { margin: 0 0 10px; }
+    em { color: #444; }
+    p.extra { margin-left: 18px; }
+    .timing { font-size: 10pt; color: #555; margin-top: 4px; }
+    @media (max-width: 700px) { main { margin: 0; padding: 24px 20px; box-shadow: none; } }
+    @media print {
+      @page { size: A4; margin: 20mm; }
+      body { background: white; }
+      main { margin: 0; padding: 0; box-shadow: none; max-width: none; }
+      p { orphans: 3; widows: 3; }
+    }
+    .qa { break-before: page; border-top: 1px solid #aaa; margin-top: 35px; padding-top: 25px; }
+    .qa h1 { font-size: 18pt; text-align: left; }
+    .note { font-style: italic; margin: 10px 0 20px; }
+    .question { break-inside: avoid; margin: 0 0 16px; }
+    .question p { margin: 0 0 4px; }
+    @media print { .qa { border: 0; margin: 0; padding: 0; } }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Southwest Agentic Operations — MCI Ground Stop</h1>
+    <p>Presentation Script — Esteban Manuel Jara Noceda · ID701</p>
+    <p class="note">Slides: <em>present.html</em> · App: southwest-six.vercel.app · Target: ~10 minutes + demo + Q&amp;A</p>
+  </header>
+
+  <section>
+    <h2>Slide 1 — Cover</h2>
+    <p class="timing">~30 seconds</p>
+    <p>Hi everyone. I'm Esteban Jara. For our final presentation, the course asked us to frame the work as a stakeholder briefing: exploring how AI could help airline operations when weather and FAA programs cause delays and ground stops. I'm not showing automatic dispatch. I'm showing a small operations desk with two agents, local tools, and a human who approves or rejects the recommendation.</p>
+    <p class="extra"><em>If someone asks about “phase one” or “three months”: that wording comes from the assignment scenario, not from a real Southwest contract. My actual deliverable is this classroom prototype.</em></p>
+  </section>
+
+  <section>
+    <h2>Slide 2 — About This Project</h2>
+    <p class="timing">~1 minute</p>
+    <p>The problem we're targeting is operational disruption when information is incomplete. Weather often starts the chain: flow programs, delays, and sometimes a full ground stop. Coordinators still have to reason about flights already in the air, alternates, crew, and passengers — without filling in runway capacity or picking a “winning” airport when the data does not support it.</p>
+    <p>For this project I built a prototype scoped to our course brief: Kansas City International, a ground stop at 12:20, and flight A31 still airborne from Denver. Two agents read mock tools; an orchestrator merges their output; one person approves or rejects. Nothing diverts a real aircraft, talks to ATC, or sends passenger messages.</p>
+    <p class="extra"><em>Think of it as decision support with an audit trail, not an autonomous dispatcher.</em></p>
+  </section>
+
+  <section>
+    <h2>Slide 3 — The Case</h2>
+    <p class="timing">~1 minute</p>
+    <p>Wednesday at 12:20, severe weather upstream leads the FAA from a ground delay program to a ground stop at MCI. Aircraft on the ground cannot depart toward Kansas City. Flight A31 is already in the air from Denver. The brief gives alternate airport codes — STL, OMA, DSM, ICT, and TUL — but it does not say which alternate is operationally safe.</p>
+    <p>Capacity, fuel, runway status, and ground handling are intentionally unknown, the same way they can be at the start of a real event. The system is designed to keep those gaps visible instead of guessing.</p>
+    <p class="extra"><em>This is the concrete scenario we demo live. It connects the course “weather delay” theme to a ground-stop case we were required to implement.</em></p>
+  </section>
+
+  <section>
+    <h2>Slide 4 — My Approach</h2>
+    <p class="timing">~45 seconds</p>
+    <p>I used three rules. First, do not replace missing data with fiction — if a tool does not return runway or capacity, the UI and the payload stay null or unknown. Second, split the work: Flight Operations reads the aircraft and alternates; Customer Service reads passenger impact and drafts an update that is never sent. Third, keep a human gate: approve only records a simulated plan in the audit log; reject leaves the stop in place. MCI stays grounded either way.</p>
+    <p class="extra"><em>“Approve” means “I accept this recommendation for the simulation,” not “execute diversion.”</em></p>
+  </section>
+
+  <section>
+    <h2>Slide 5 — Agent Architecture</h2>
+    <p class="timing">~1 minute</p>
+    <p>The flow starts when the ground stop appears in Ops Intelligence. An orchestrator runs Flight Operations first, then Customer Service, and merges the results into one recommendation. Flight Ops calls tools like flight status, airport status, crew constraints, diversion options, and operational impact. Customer Service calls passenger, connection, and assistance tools, then drafts customer wording.</p>
+    <p>Puter is used only to help rewrite text after the tools have answered. It does not choose an airport and does not invent tool results. The last step is Decision plus Audit: you enter your name, approve or reject, and the execution history shows which tools ran and what they returned.</p>
+    <p class="extra"><em>Point at the diagram on the slide while you say “orchestrator → two agents → merge → human decision.”</em></p>
+  </section>
+
+  <section>
+    <h2>Slide 6 — Tools Overview</h2>
+    <p class="timing">~45 seconds — do not read every bullet</p>
+    <p>All tools live under <strong>src/tools</strong>. Each result is labeled simulated or course fact. On the operations side we read A31's status, MCI grounded state, crew duty time, a list of alternates without a safe ranking, and qualitative impact per alternate. On the customer side we read passenger totals, connections, assistance inventory where known, and a draft update with sent set to false.</p>
+    <p class="extra"><em>One sentence is enough here: “Mocks with honest unknowns; CS runs after Ops with the same alternate list.” Then move on — save time for the live demo.</em></p>
+  </section>
+
+  <section>
+    <h2>Slide 7 — The Desk</h2>
+    <p class="timing">~45 seconds</p>
+    <p>You don't dig through menus for the class demo. Open Ops Intelligence, choose Ground stop, and run the agents from there. Decision and Audit are normal pages in the sidebar once the case is loaded. The front end is React and Vite; facts come from course JSON; tools are local functions, not live airline systems.</p>
+    <p class="extra"><em>The slide shows a simplified mock of Ops Intelligence — the real UI is on the next slides.</em></p>
+  </section>
+
+  <section>
+    <h2>Slide 8 — Challenges and Wins</h2>
+    <p class="timing">~1 minute</p>
+    <p>On the challenge side: the syllabus only gives alternate codes, so we cannot honestly rank one airport as “best” without policy and feeds we were not allowed to fake. Puter adds sign-in friction the first time you run agents in the room. Splitting two agents without letting either one silently pick a diversion took careful orchestration. And we had to keep the simulation honest — approve does not un-ground MCI.</p>
+    <p>On the achievement side: we shipped a full two-agent pipeline with merge, execution history, and audit. Unknown fields stay visible. There is an ops entry for ground stop, a decision gate, and a tool-outage path for getDiversionOptions. The app is deployed, and this deck includes QR plus an embedded live demo.</p>
+    <p class="extra"><em>This slide answers the assignment’s “challenges and achievements” requirement directly.</em></p>
+  </section>
+
+  <section>
+    <h2>Slide 9 — Live Demo (setup)</h2>
+    <p class="timing">~30 seconds before you click into the app</p>
+    <p>Next I'll open the live prototype. You can also scan the QR to southwest-six.vercel.app on your phone. I'll walk through Ground stop, run the agents, open Decision, enter my name, approve or reject, and show Audit. Say out loud that MCI remains grounded and that no passenger message is actually sent.</p>
+    <p class="extra"><em>If Puter prompts for sign-in, say: “First run uses Puter for wording only; no API key in the repo.”</em></p>
+  </section>
+
+  <section>
+    <h2>Slide 10 — Live Demo (in the app)</h2>
+    <p class="timing">~3–4 minutes — skip other slides if you are short on time</p>
+    <p>In Ops Intelligence, select Ground stop — 12:20 PM. Confirm the header shows MCI grounded and flight A31. Click Run Agents. Wait for Flight Operations, then Customer Service. Open Execution history if you want to show tool rows labeled simulated. Go to Decision: read the recommendation — alternates are not ranked as safe. Enter your name and Approve simulated plan or Reject. Open Audit and scroll the log.</p>
+    <p class="extra"><em>Optional: toggle simulate tool outage to show getDiversionOptions failing — the app must not invent a diversion airport.</em></p>
+  </section>
+
+  <section>
+    <h2>Slide 11 — Phase 2 Ask (assignment framing)</h2>
+    <p class="timing">~1 minute</p>
+    <p>If we imagined a next phase with stakeholder funding, I would not remove the human from the loop. I would add richer disruption inputs — weather products, FAA program data, and explicit airline policy rules so alternates could be scored with visible gaps. I would run a shadow pilot with operations supervisors on historical ground stops and measure time to recommendation and override rate. And I would deepen sandbox integrations for crew and passengers, still with no production send without approval.</p>
+    <p class="extra"><em>You can say “next steps” instead of “phase two” if the funding story feels awkward. The ideas are what matter for the rubric.</em></p>
+  </section>
+
+  <section>
+    <h2>Slide 12 — Thanks</h2>
+    <p class="timing">~20 seconds</p>
+    <p>That was my phase-one-style prototype for weather-driven disruption, demonstrated on the MCI ground stop case. I'm happy to take questions on agents, audit, or what the simulator deliberately does not do. Thank you.</p>
+  </section>
+
+  <section class="qa">
+    <h1>Possible Questions &amp; Answers</h1>
+    <p class="note">Practice these separately. They are not part of the 10-minute talk.</p>
+
+    <div class="question">
+      <p><strong>What does “phase one” and “three months” mean?</strong></p>
+      <p>That's the staging scenario from the final presentation instructions: pretend we had three months of exploration funding and are pitching phase two. My real project is the ID701 classroom build.</p>
+    </div>
+    <div class="question">
+      <p><strong>Does this dispatch or divert real aircraft?</strong></p>
+      <p>No. Approve only writes a simulated plan to the audit log. MCI stays grounded. There is no connection to ATC or real ops systems.</p>
+    </div>
+    <div class="question">
+      <p><strong>Why doesn't the model pick the best alternate?</strong></p>
+      <p>The course data gives codes only. Declaring one airport “safe” would require capacity, runway, fuel, and policy we were not given. The design keeps feasibility unknown.</p>
+    </div>
+    <div class="question">
+      <p><strong>How does this relate to weather delays?</strong></p>
+      <p>Weather is a common root cause of FAA flow programs and ground stops. Our required demo is the MCI ground stop with A31 airborne; the desk pattern applies to similar disruptions.</p>
+    </div>
+    <div class="question">
+      <p><strong>Why two agents instead of one?</strong></p>
+      <p>To separate operational reads from passenger impact and messaging, and to mirror how different teams contribute. The orchestrator merges them; neither agent alone “owns” diversion.</p>
+    </div>
+    <div class="question">
+      <p><strong>What is Puter and why use it?</strong></p>
+      <p>Puter.js provides chat-style rewriting without putting an API key in the repo. It runs after tools return. If sign-in is cancelled, the UI still shows a recommendation built from tool output.</p>
+    </div>
+    <div class="question">
+      <p><strong>Are the tool results real?</strong></p>
+      <p>They are mock functions labeled simulated or course fact. They implement the workbook scenario, not live Southwest data.</p>
+    </div>
+    <div class="question">
+      <p><strong>What happens when you approve?</strong></p>
+      <p>The audit records your name, timestamp, and the simulated plan. Operational state does not change to “diverted” or “open” — it's for demonstration and traceability.</p>
+    </div>
+    <div class="question">
+      <p><strong>What is the tool outage demo?</strong></p>
+      <p>Simulate tool outage makes getDiversionOptions fail. The system should surface the failure, not fabricate alternates.</p>
+    </div>
+    <div class="question">
+      <p><strong>Why React and Vite?</strong></p>
+      <p>Course stack for a deployable front end. Vite serves the app and the presentation files from public/, including present.html and this script.</p>
+    </div>
+    <div class="question">
+      <p><strong>Is the passenger message sent?</strong></p>
+      <p>No. draftCustomerUpdate is contractually sent: false — wording for human review only.</p>
+    </div>
+    <div class="question">
+      <p><strong>What would you improve with more time?</strong></p>
+      <p>Real-policy rules for scoring alternates, richer weather and FAA inputs, multi-scenario support, and evaluation with ops users in shadow mode — still with human approval.</p>
+    </div>
+  </section>
+
+  <section class="qa">
+    <h1>Live Demonstration — Step by Step</h1>
+    <p class="note">Use while sharing screen on slide 10 or on your phone via QR. About 3–4 minutes.</p>
+
+    <h2>1. Open the desk</h2>
+    <p>Go to southwest-six.vercel.app or localhost during dev. Open Ops Intelligence from the launcher. Select <strong>Ground stop — 12:20 PM</strong>. Confirm A31 and MCI grounded in the header or scenario strip.</p>
+    <p class="extra"><em>If the embed in present.html is small, fullscreen the browser tab on the app for the class.</em></p>
+
+    <h2>2. Run agents</h2>
+    <p>Click <strong>Run Agents</strong>. Watch Flight Operations complete, then Customer Service. Open execution history to show per-tool rows and simulated labels.</p>
+    <p class="extra"><em>First run: complete Puter sign-in if prompted, or cancel and explain fallback text from tools.</em></p>
+
+    <h2>3. Decision</h2>
+    <p>Navigate to <strong>Decision</strong>. Read the merged recommendation — note unranked alternates and unknown fields. Type your name. Click <strong>Approve simulated plan</strong> or <strong>Reject</strong>.</p>
+
+    <h2>4. Audit</h2>
+    <p>Open <strong>Audit</strong>. Show the chronological log: scenario load, agent runs, tool payloads, and your decision. Stress that this is the evidence trail for the course.</p>
+
+    <h2>5. Reset (optional)</h2>
+    <p><strong>Reset Demo</strong> returns to the initial state if you need a second walkthrough during Q&amp;A.</p>
+  </section>
+
+  <section class="qa">
+    <h1>How the Complete Project Works</h1>
+    <p class="note">Use if the professor asks to see files or explain the workflow.</p>
+
+    <h2>Project structure</h2>
+    <p><strong>public/present.html:</strong> Full-screen slide deck for the final presentation; arrow keys and round nav buttons.</p>
+    <p><strong>public/Southwest_Complete_Presentation_Script.html:</strong> This speaking script (print or open in browser).</p>
+    <p><strong>src/scenarios/mci-ground-stop.ts:</strong> Course scenario JSON facts for MCI and A31.</p>
+    <p><strong>src/tools/:</strong> Mock tools — flight-operations.ts, customer-service.ts, invoke.ts.</p>
+    <p><strong>src/agents/:</strong> Flight Operations and Customer Service agent runners.</p>
+    <p><strong>src/orchestration/orchestrator.ts:</strong> Runs agents in order and merges results.</p>
+    <p><strong>src/lib/puter.ts:</strong> Optional wording pass after tools complete.</p>
+    <p><strong>src/components/:</strong> UI — DecisionPanel, AuditLog, Ops Intelligence, scenario controls.</p>
+    <p><strong>README.md:</strong> Run instructions, demo script, and constraints (no real dispatch).</p>
+
+    <h2>How everything connects</h2>
+    <p>Ground stop scenario → user runs agents → orchestrator → Flight Ops tools → Customer Service tools → merge recommendation → human Decision → Audit log. Puter may polish text; tools define facts.</p>
+    <p class="extra"><em>Data never flows to real passengers or ATC. Unknowns stay unknown by design.</em></p>
+
+    <h2>How to run locally</h2>
+    <p><strong>npm install</strong> then <strong>npm run dev</strong>. Open the Vite URL. For slides: <strong>/present.html</strong>. Press <strong>F</strong> for fullscreen on the deck.</p>
+    <p class="extra"><em>npm test and npm run build verify the project before deploy.</em></p>
+  </section>
+</main>
+</body>
+</html>

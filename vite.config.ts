@@ -8,7 +8,7 @@ export default defineConfig({
     host: true,
     allowedHosts: true,
     watch: {
-      ignored: ["**/*.{jpg,jpeg,png,gif,webp}"],
+      ignored: ["**/*.{pdf,pptx}"],
     },
   },
   preview: {
