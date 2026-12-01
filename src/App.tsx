@@ -65,6 +65,9 @@ export function App() {
   const runId = useRef(0);
   const mainScrollRef = useRef<HTMLDivElement>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(true);
+  const [isMobileLayout, setIsMobileLayout] = useState(() =>
+    typeof window !== "undefined" ? window.matchMedia("(max-width: 900px)").matches : false,
+  );
   const [activeScreen, setActiveScreen] = useState<DepartmentScreenId>(
     located?.screen ?? DEFAULT_SCREEN.dispatch,
   );
@@ -99,6 +102,14 @@ export function App() {
   }
   const [deskPrefs, setDeskPrefs] = useState<DeskPreferences>(() => loadDeskPreferences());
   useEffect(() => watchDeskAppearance(deskPrefs.appearance), [deskPrefs.appearance]);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 900px)");
+    const sync = () => setIsMobileLayout(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const pulseNav = useCallback((id: string) => {
     setNavPulseId(id);
@@ -396,7 +407,7 @@ export function App() {
         [
           "app-shell",
           model.status === "Grounded" ? "is-grounded" : "",
-          sidebarCollapsed ? "sidebar-collapsed" : "",
+          !isMobileLayout && sidebarCollapsed ? "sidebar-collapsed" : "",
           incidentActive ? "is-incident-active" : "",
         ]
           .filter(Boolean)
@@ -406,8 +417,11 @@ export function App() {
       <RoleSwitchOverlay role={role} />
       <Sidebar
         status={deskMode === "ground-stop" ? "Grounded" : incidentActive ? "Grounded" : "Normal"}
-        collapsed={sidebarCollapsed}
-        onToggleCollapsed={() => setSidebarCollapsed((value) => !value)}
+        collapsed={isMobileLayout ? false : sidebarCollapsed}
+        onToggleCollapsed={() => {
+          if (isMobileLayout) return;
+          setSidebarCollapsed((value) => !value);
+        }}
         role={role}
         onRole={setRole}
         activeId={activeScreen}
