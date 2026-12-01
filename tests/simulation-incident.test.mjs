@@ -3,6 +3,7 @@ import {
   acceptOffer,
   approveGateChange,
   createFreshSession,
+  resetClassroomSession,
   joinSession,
   offerNewFlight,
   passengerByToken,
@@ -48,6 +49,16 @@ describe("gate incident simulation flow", () => {
 
     expect(alexJoin.passenger.flight).toBe("SW 412");
     expect(passengerByToken(sessionId, alexJoin.token)?.flight).toBe("SW 412");
+  });
+
+  it("clears a published delay so the classroom can run it again", () => {
+    const initial = createFreshSession();
+    simulateInboundDelay(initial.sessionId);
+    const fresh = resetClassroomSession();
+    expect(fresh.sessionId).not.toBe(initial.sessionId);
+    expect(fresh.flights.find((flight) => flight.id === "sw2847")?.delayApplied).toBe(false);
+    expect(fresh.flights.find((flight) => flight.id === "sw412")?.gate).toBe("C14");
+    expect(fresh.gateConflict.detected).toBe(false);
   });
 
   it("keeps one incident and one approval when delay or approval is repeated", () => {

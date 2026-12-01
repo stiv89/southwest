@@ -4,6 +4,7 @@ import {
   approveGateChange,
   completeStationTask,
   ensureDefaultSession,
+  resetClassroomSession,
   joinSession,
   offerNewFlight,
   passengerByToken,
@@ -63,6 +64,9 @@ export async function handleSimulationApi(req, res, context = {}) {
     }
     if (url.pathname === "/api/simulation/session" && req.method === "GET") {
       return sendJson(res, 200, ensureDefaultSession());
+    }
+    if (url.pathname === "/api/simulation/reset" && req.method === "POST") {
+      return sendJson(res, 200, resetClassroomSession());
     }
     if (url.pathname === "/api/simulation/lan-origin" && req.method === "GET") {
       context.ensureTunnel?.();

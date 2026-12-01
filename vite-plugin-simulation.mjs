@@ -6,6 +6,7 @@ import {
   approveGateChange,
   rejectGateChange,
   ensureDefaultSession,
+  resetClassroomSession,
   joinSession,
   offerNewFlight,
   passengerByToken,
@@ -157,6 +158,9 @@ export function simulationApiPlugin() {
         }
         if (url.pathname === "/api/simulation/session" && req.method === "GET") {
           return sendJson(res, 200, ensureDefaultSession());
+        }
+        if (url.pathname === "/api/simulation/reset" && req.method === "POST") {
+          return sendJson(res, 200, resetClassroomSession());
         }
 
         if (url.pathname === "/api/simulation/lan-origin" && req.method === "GET") {

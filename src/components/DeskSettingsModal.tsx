@@ -507,15 +507,16 @@ export function DeskSettingsModal({
           {section === "admin-session" && admin ? (
             <div className="desk-modal-section">
               <p>
-                Removes the saved gate-incident session and passenger tokens from this browser. The page reloads into a new
-                classroom session.
+                Starts a new gate-incident session. Simulate Delay is available again, and phones need to scan the new QR.
               </p>
               <button
                 type="button"
                 className="desk-modal-danger"
                 onClick={() => {
-                  clearSimulationSessionStorage();
-                  window.location.reload();
+                  void fetch("/api/simulation/reset", { method: "POST" }).finally(() => {
+                    clearSimulationSessionStorage();
+                    window.location.reload();
+                  });
                 }}
                 data-testid="settings-clear-session"
               >

@@ -262,6 +262,11 @@ export function createFreshSession() {
   return createSessionState();
 }
 
+export function resetClassroomSession() {
+  sessions.clear();
+  return createSessionState();
+}
+
 export function completeStationTask(sessionId, taskId) {
   const session = sessions.get(sessionId);
   if (!session) return null;
