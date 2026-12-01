@@ -286,6 +286,16 @@ export function IconRebooking({ className }: IconProps) {
   );
 }
 
+export function IconHotel({ className }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M4 19V9l8-5 8 5v10" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" />
+      <path d="M9 19v-6h6v6" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" />
+      <path d="M4 19h16" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 export function IconMessages({ className }: IconProps) {
   return (
     <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">

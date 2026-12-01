@@ -119,6 +119,8 @@ export function useSimulationSession() {
     loading,
     error,
     simulateDelay: () => post("/api/simulation/delay", {}),
+    publishPassengerDemo: (action: "delay" | "rebooking" | "hotel") =>
+      post("/api/simulation/passenger-demo", { action }),
     approveGateChange: () => post("/api/simulation/approve-gate", {}),
     rejectGateChange: () => post("/api/simulation/reject-gate", {}),
     offerNewFlight: (passengerId: string) => post("/api/simulation/offer", { passengerId }),
@@ -148,6 +150,14 @@ export async function joinPassengerSession(sessionId: string, token: string | nu
 
 export async function acceptPassengerOffer(sessionId: string, token: string) {
   return fetchJson<{ state: SimulationState; passenger: DemoPassenger }>("/api/simulation/accept-offer", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ sessionId, token }),
+  });
+}
+
+export async function claimPassengerHotel(sessionId: string, token: string) {
+  return fetchJson<{ state: SimulationState; passenger: DemoPassenger }>("/api/simulation/claim-hotel", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ sessionId, token }),

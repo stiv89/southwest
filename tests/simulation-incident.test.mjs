@@ -2,11 +2,13 @@ import { describe, expect, it, beforeEach } from "vitest";
 import {
   acceptOffer,
   approveGateChange,
+  claimHotel,
   createFreshSession,
   resetClassroomSession,
   joinSession,
   offerNewFlight,
   passengerByToken,
+  publishPassengerDemo,
   rejectGateChange,
   resetAllSessionsForTests,
   simulateInboundDelay,
@@ -81,6 +83,57 @@ describe("gate incident simulation flow", () => {
     expect(approved.activity.filter((event) => event.message === "Gate change approved")).toHaveLength(1);
     expect(approved.activity.filter((event) => event.message === "Passenger update published")).toHaveLength(1);
     expect(approved.activity.find((event) => event.message === "Passenger update published")?.clock).toBe("12:22");
+  });
+
+  it("resends delay tickets from passenger demo and hides them after rebooking or hotel", () => {
+    const initial = createFreshSession();
+    const sessionId = initial.sessionId;
+    joinSession(sessionId, null);
+    joinSession(sessionId, null);
+    const sam = joinSession(sessionId, null);
+
+    const first = publishPassengerDemo(sessionId, "delay");
+    const second = publishPassengerDemo(sessionId, "delay");
+    expect(first.flights.find((flight) => flight.id === "sw2847")?.delayApplied).toBe(true);
+    expect(second.revision).toBeGreaterThan(first.revision);
+    expect(passengerByToken(sessionId, sam.token)?.delayTicket).toContain("Connection missed");
+
+    publishPassengerDemo(sessionId, "rebooking");
+    const beforeAccept = passengerByToken(sessionId, sam.token);
+    expect(beforeAccept?.offerStatus).toBe("offered");
+    expect(beforeAccept?.hotelStatus).toBeNull();
+
+    const accepted = acceptOffer(sessionId, sam.token);
+    expect(accepted.passenger.offerStatus).toBe("accepted");
+    expect(accepted.passenger.delayTicket).toBeNull();
+    expect(accepted.passenger.hotel).toBeNull();
+
+    const afterRebook = publishPassengerDemo(sessionId, "delay");
+    expect(passengerByToken(sessionId, sam.token)?.delayTicket).toBeNull();
+    expect(afterRebook.passengers.find((passenger) => passenger.id === "pax-sam")?.delayTicket).toBeNull();
+    expect(publishPassengerDemo(sessionId, "hotel").passengers.find((passenger) => passenger.id === "pax-sam")?.hotel).toBeNull();
+  });
+
+  it("sends a hotel ticket and removes delay and rebooking after it is claimed", () => {
+    const initial = createFreshSession();
+    const sessionId = initial.sessionId;
+    joinSession(sessionId, null);
+    joinSession(sessionId, null);
+    const sam = joinSession(sessionId, null);
+
+    publishPassengerDemo(sessionId, "delay");
+    publishPassengerDemo(sessionId, "hotel");
+    const offered = passengerByToken(sessionId, sam.token);
+    expect(offered?.hotelStatus).toBe("offered");
+    expect(offered?.offerStatus).toBeNull();
+    expect(offered?.hotel?.name).toBe("Airport Hotel B");
+
+    const claimed = claimHotel(sessionId, sam.token);
+    expect(claimed.passenger.hotelStatus).toBe("claimed");
+    expect(claimed.passenger.delayTicket).toBeNull();
+    expect(claimed.passenger.offer).toBeNull();
+    expect(publishPassengerDemo(sessionId, "rebooking").passengers.find((passenger) => passenger.id === "pax-sam")?.offerStatus).toBeNull();
+    expect(publishPassengerDemo(sessionId, "delay").passengers.find((passenger) => passenger.id === "pax-sam")?.delayTicket).toBeNull();
   });
 
   it("records one rejection and leaves the incident active", () => {

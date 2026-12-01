@@ -10,10 +10,12 @@ import {
   joinSession,
   offerNewFlight,
   passengerByToken,
+  publishPassengerDemo,
   readSession,
   simulateInboundDelay,
   subscribeSse,
   acceptOffer,
+  claimHotel,
   completeStationTask,
   recordWeatherNote,
   updateAlertDesk,
@@ -211,6 +213,20 @@ export function simulationApiPlugin() {
           const state = simulateInboundDelay(body.sessionId);
           if (!state) return sendJson(res, 404, { error: "not_found" });
           return sendJson(res, 200, state);
+        }
+
+        if (url.pathname === "/api/simulation/passenger-demo" && req.method === "POST") {
+          const body = await readBody(req);
+          const state = publishPassengerDemo(body.sessionId, body.action);
+          if (!state) return sendJson(res, 404, { error: "not_found" });
+          return sendJson(res, 200, state);
+        }
+
+        if (url.pathname === "/api/simulation/claim-hotel" && req.method === "POST") {
+          const body = await readBody(req);
+          const result = claimHotel(body.sessionId, body.token);
+          if (result.error && !result.state) return sendJson(res, 400, result);
+          return sendJson(res, 200, result);
         }
 
         if (url.pathname === "/api/simulation/approve-gate" && req.method === "POST") {

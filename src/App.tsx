@@ -12,7 +12,7 @@ import { StationTasks } from "./components/dept/StationTasks";
 import { Header } from "./components/Header";
 import { Messages } from "./components/dept/Messages";
 import { Rebooking } from "./components/dept/Rebooking";
-import { PassengerDemoModal } from "./components/PassengerDemoModal";
+import { PassengerDemoModal, type PassengerDemoAction, type TicketPushStatus } from "./components/PassengerDemoModal";
 import { RoleSwitchOverlay } from "./components/RoleSwitchOverlay";
 import { Sidebar } from "./components/Sidebar";
 import { SimulationActivity } from "./components/SimulationActivity";
@@ -32,6 +32,7 @@ import type { DeskMode, GateRevision } from "./lib/flight-board";
 import { useLiveDesk } from "./lib/useLiveDesk";
 import { attentionCount } from "./lib/simulation/alert-center";
 import { useSimulationSession } from "./lib/simulation/client";
+import type { DemoPassenger, SimulationState } from "./lib/simulation/types";
 import type { RampSelection } from "./components/dept/RampScene";
 import { ensurePuterSession, intakeProblemWithPuter, narrateWithPuter } from "./lib/puter";
 import { getDashboardModel } from "./orchestration/dashboard";
@@ -47,6 +48,43 @@ import {
 } from "./orchestration/orchestrator";
 import type { DemoSnapshot } from "./types/contracts";
 import { scenario } from "./scenarios/mci-ground-stop";
+
+function recoveredPassenger(passenger: DemoPassenger) {
+  return passenger.offerStatus === "accepted" || passenger.hotelStatus === "claimed";
+}
+
+function passengerDemoStatus(state: SimulationState | null): {
+  delayApplied: boolean;
+  delayTargets: number;
+  rebooking: TicketPushStatus;
+  hotel: TicketPushStatus;
+} {
+  if (!state) return { delayApplied: false, delayTargets: 0, rebooking: "ready", hotel: "ready" };
+  const delayApplied = state.flights.some((flight) => flight.id === "sw2847" && flight.delayApplied);
+  const delayTargets = state.passengers.filter((passenger) => !recoveredPassenger(passenger)).length;
+  const misconnect = state.passengers.filter((passenger) => passenger.persona === "misconnect");
+  const rebooking: TicketPushStatus =
+    misconnect.length === 0
+      ? "blocked"
+      : misconnect.every((passenger) => passenger.offerStatus === "accepted")
+        ? "accepted"
+        : misconnect.every((passenger) => passenger.hotelStatus === "claimed")
+          ? "blocked"
+          : misconnect.some((passenger) => passenger.offerStatus === "offered")
+            ? "offered"
+            : "ready";
+  const hotel: TicketPushStatus =
+    misconnect.length === 0
+      ? "blocked"
+      : misconnect.every((passenger) => passenger.hotelStatus === "claimed")
+        ? "claimed"
+        : misconnect.every((passenger) => passenger.offerStatus === "accepted")
+          ? "blocked"
+          : misconnect.some((passenger) => passenger.hotelStatus === "offered")
+            ? "offered"
+            : "ready";
+  return { delayApplied, delayTargets, rebooking, hotel };
+}
 
 function matchesDemoScenario(text: string): boolean {
   const paxPattern = `${scenario.passengers}\\s+passengers`;
@@ -157,6 +195,11 @@ export function App() {
   function publishDelay() {
     setSimBusy(true);
     void sim.simulateDelay().finally(() => setSimBusy(false));
+  }
+
+  function publishPassengerDemo(action: PassengerDemoAction) {
+    setSimBusy(true);
+    void sim.publishPassengerDemo(action).finally(() => setSimBusy(false));
   }
 
   function renderScreen() {
@@ -400,6 +443,7 @@ export function App() {
   }
 
   const incidentActive = sim.state?.incidentActive ?? true;
+  const demoStatus = passengerDemoStatus(sim.state);
 
   return (
     <div
@@ -488,9 +532,12 @@ export function App() {
         open={passengerDemoOpen}
         onClose={() => setPassengerDemoOpen(false)}
         url={sim.passengerUrl}
-        delayApplied={sim.state?.flights.some((flight) => flight.id === "sw2847" && flight.delayApplied) ?? false}
-        delayBusy={simBusy}
-        onSimulateDelay={publishDelay}
+        delayApplied={demoStatus.delayApplied}
+        delayTargets={demoStatus.delayTargets}
+        rebooking={demoStatus.rebooking}
+        hotel={demoStatus.hotel}
+        busy={simBusy}
+        onDemoAction={publishPassengerDemo}
       />
       <DeskSettingsModal
         open={settingsOpen}

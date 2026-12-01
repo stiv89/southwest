@@ -20,7 +20,9 @@ function bucketOf(passenger: DemoPassenger): Exclude<Bucket, "all"> {
 
 function chip(passenger: DemoPassenger) {
   if (passenger.offerStatus === "accepted") return "Rebooked";
+  if (passenger.hotelStatus === "claimed") return "Hotel claimed";
   if (passenger.offerStatus === "offered") return "Offer sent";
+  if (passenger.hotelStatus === "offered") return "Hotel sent";
   if (passenger.connection?.missed) return "Needs rebooking";
   if (passenger.connection) return "Protected";
   return "Notified";
@@ -43,6 +45,8 @@ function issue(passenger: DemoPassenger) {
 
 function notice(passenger: DemoPassenger) {
   if (passenger.connection?.missed && passenger.offerStatus === "accepted") return "Accepted on the passenger phone.";
+  if (passenger.hotelStatus === "claimed") return "Hotel claimed on the passenger phone. Rebooking and delay tickets stay hidden.";
+  if (passenger.hotelStatus === "offered") return "A hotel stay is on the passenger phone. Waiting for the passenger to claim it.";
   if (passenger.connection?.missed && passenger.offerStatus === "offered") return "A recovery offer has been sent. Waiting for the passenger to accept.";
   if (passenger.connection?.missed) return "The loaded option has not been sent.";
   if (passenger.connection) return "No action needed. The connection was not missed.";
@@ -108,7 +112,12 @@ export function PassengerCases({
   }, [visible, selectedId]);
 
   const selected = people.find((passenger) => passenger.id === selectedId) ?? null;
-  const offerBlock = role === "customer-service" ? "" : "Customer Service sends the offer.";
+  const offerBlock =
+    role !== "customer-service"
+      ? "Customer Service sends the offer."
+      : selected?.hotelStatus === "claimed"
+        ? "This passenger already claimed a hotel. The rebooking ticket stays off the phone."
+        : "";
   const offer = selected?.offer ?? (selected?.connection?.missed ? LOADED_OFFER : null);
   const offerLive = Boolean(selected?.offer);
 
@@ -299,12 +308,12 @@ function Recovery({
       </div>
       {offerBlock ? <p className="cs-reason">{offerBlock}</p> : null}
       <div className="cs-actions">
-        {passenger.offerStatus !== "accepted" ? (
+        {passenger.offerStatus !== "accepted" && passenger.hotelStatus !== "claimed" ? (
           <button type="button" className="cs-primary" data-testid="offer-new-flight" disabled={Boolean(offerBlock) || passenger.offerStatus === "offered"} onClick={onOffer}>
             {passenger.offerStatus === "offered" ? "Offer sent" : "Offer flight"}
           </button>
         ) : null}
-        <button type="button" onClick={onToggleAlts} disabled={accepted}>View alternatives</button>
+        <button type="button" onClick={onToggleAlts} disabled={accepted || passenger.hotelStatus === "claimed"}>View alternatives</button>
         {onOpenPassengerDemo ? <button type="button" onClick={onOpenPassengerDemo}>Open passenger demo</button> : null}
       </div>
       {altsOpen ? <p className="cs-reason">No other flight is loaded. SW 918 is the only option this desk can send.</p> : null}

@@ -1,23 +1,32 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import QRCode from "qrcode";
-import { SimulateDelayButton } from "./SimulateDelayButton";
+import { IconHotel, IconRebooking, IconSimulateDelay } from "./sidebar-icons";
 
 const EXIT_MS = 380;
+
+export type PassengerDemoAction = "delay" | "rebooking" | "hotel";
+export type TicketPushStatus = "ready" | "offered" | "accepted" | "claimed" | "blocked";
 
 export function PassengerDemoModal({
   open,
   onClose,
   url,
   delayApplied,
-  delayBusy,
-  onSimulateDelay,
+  delayTargets,
+  rebooking,
+  hotel,
+  busy,
+  onDemoAction,
 }: {
   open: boolean;
   onClose: () => void;
   url: string | null;
   delayApplied?: boolean;
-  delayBusy?: boolean;
-  onSimulateDelay: () => void;
+  delayTargets: number;
+  rebooking: TicketPushStatus;
+  hotel: TicketPushStatus;
+  busy?: boolean;
+  onDemoAction: (action: PassengerDemoAction) => void;
 }) {
   const [qr, setQr] = useState<string | null>(null);
   const [mounted, setMounted] = useState(open);
@@ -59,6 +68,10 @@ export function PassengerDemoModal({
 
   if (!mounted) return null;
 
+  const delayBlocked = delayTargets === 0;
+  const rebookingBlocked = rebooking === "accepted" || rebooking === "blocked";
+  const hotelBlocked = hotel === "claimed" || hotel === "blocked";
+
   return (
     <div
       className={`modal-backdrop passenger-demo-backdrop${visible ? " is-open" : ""}`}
@@ -91,16 +104,69 @@ export function PassengerDemoModal({
             </a>
           </p>
         ) : null}
-        <div className="passenger-demo-delay">
-          <SimulateDelayButton
-            applied={delayApplied}
-            busy={delayBusy}
-            onClick={onSimulateDelay}
+        <div className="passenger-demo-actions">
+          <p>Push a wallet ticket. You can send delay again. Rebooking and hotel stay off a phone once that passenger accepts.</p>
+          <DemoPushButton
             testId="simulate-delay-demo"
+            icon={<IconSimulateDelay className="desk-action-icon" />}
+            label={busy ? "Publishing…" : delayBlocked ? "Delay published" : delayApplied ? "Send delay notice" : "Simulate delay"}
+            meta={delayApplied ? "Again" : "+25 min"}
+            variant="dispatch"
+            disabled={busy || delayBlocked}
+            onClick={() => onDemoAction("delay")}
           />
-          <p>Publishes the inbound delay so Station Ops and the phones see the gate conflict.</p>
+          <DemoPushButton
+            testId="send-rebooking-demo"
+            icon={<IconRebooking className="desk-action-icon" />}
+            label={rebooking === "accepted" ? "Rebooked" : rebooking === "blocked" ? "Hotel already claimed" : rebooking === "offered" ? "Send rebooking again" : "Send rebooking"}
+            meta="SW 918"
+            variant="passenger"
+            disabled={busy || rebookingBlocked}
+            onClick={() => onDemoAction("rebooking")}
+          />
+          <DemoPushButton
+            testId="send-hotel-demo"
+            icon={<IconHotel className="desk-action-icon" />}
+            label={hotel === "claimed" ? "Hotel claimed" : hotel === "blocked" ? "Already rebooked" : hotel === "offered" ? "Send hotel again" : "Send hotel"}
+            meta="1 night"
+            variant="hotel"
+            disabled={busy || hotelBlocked}
+            onClick={() => onDemoAction("hotel")}
+          />
         </div>
       </div>
     </div>
+  );
+}
+
+function DemoPushButton({
+  icon,
+  label,
+  meta,
+  variant,
+  disabled,
+  onClick,
+  testId,
+}: {
+  icon: ReactNode;
+  label: string;
+  meta: string;
+  variant: "dispatch" | "passenger" | "hotel";
+  disabled?: boolean;
+  onClick: () => void;
+  testId: string;
+}) {
+  return (
+    <button
+      type="button"
+      className={`desk-action desk-action--${variant}`}
+      disabled={disabled}
+      onClick={onClick}
+      data-testid={testId}
+    >
+      {icon}
+      <span>{label}</span>
+      <span className="desk-action-meta">{meta}</span>
+    </button>
   );
 }

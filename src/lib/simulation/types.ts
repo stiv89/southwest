@@ -45,6 +45,15 @@ export interface FlightOffer {
   seat: string;
 }
 
+export interface HotelVoucher {
+  name: string;
+  confirmation: string;
+  nights: number;
+  checkIn: string;
+  shuttle: boolean;
+  milesFromMci: number;
+}
+
 export interface DemoPassenger {
   id: string;
   assignable?: boolean;
@@ -60,6 +69,10 @@ export interface DemoPassenger {
   connection: PassengerConnection | null;
   offer: FlightOffer | null;
   offerStatus: "offered" | "accepted" | null;
+  hotel?: HotelVoucher | null;
+  hotelStatus?: "offered" | "claimed" | null;
+  delayTicket?: string | null;
+  walletPulse?: number;
   alerts: string[];
 }
 

@@ -296,6 +296,7 @@ body:has(.passenger-shell) {
 }
 
 .wallet-offer,
+.wallet-ticket,
 .wallet-directions {
   background: rgba(255, 255, 255, 0.96);
   color: #111827;
@@ -304,9 +305,47 @@ body:has(.passenger-shell) {
   box-shadow: 0 16px 36px rgba(0, 0, 0, 0.28);
 }
 
-.wallet-offer {
+.wallet-offer,
+.wallet-ticket {
   margin-top: 12px;
+}
+
+.wallet-offer {
   border: 2px solid var(--sw-yellow);
+}
+
+.wallet-ticket--delay {
+  border: 2px solid rgba(255, 191, 39, 0.85);
+  background: #fff8e8;
+}
+
+.wallet-ticket--hotel {
+  border: 2px solid #0e7490;
+  background: #f0fdfa;
+}
+
+.wallet-ticket h2,
+.wallet-offer h2 {
+  margin: 0 0 6px;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #6b7280;
+}
+
+.wallet-ticket p,
+.wallet-offer p {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.wallet-ticket-title {
+  font-size: 20px !important;
+  letter-spacing: -0.03em;
+  margin-bottom: 4px !important;
 }
 
 .wallet-directions {

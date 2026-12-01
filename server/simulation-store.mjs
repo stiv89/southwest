@@ -75,8 +75,57 @@ function hydrateSession(file) {
   if (!Array.isArray(raw.manualTasks)) raw.manualTasks = [];
   if (!raw.taskDesk || typeof raw.taskDesk !== "object") raw.taskDesk = {};
   if (!Array.isArray(raw.passengerMessages)) raw.passengerMessages = [];
+  raw.passengers = raw.passengers.map(normalizePassenger);
   sessions.set(raw.sessionId, raw);
   return true;
+}
+
+const CLASSROOM_HOTEL = {
+  name: "Airport Hotel B",
+  confirmation: "SW-HTL-B19",
+  nights: 1,
+  checkIn: "Tonight",
+  shuttle: true,
+  milesFromMci: 3.1,
+};
+
+const CLASSROOM_OFFER = {
+  flight: "SW 918",
+  route: "MCI → LAS (via DEN)",
+  departs: "17:40",
+  gate: "B6",
+  seat: "12D",
+};
+
+function normalizePassenger(passenger) {
+  return {
+    ...passenger,
+    hotel: passenger.hotel ?? null,
+    hotelStatus: passenger.hotelStatus ?? null,
+    delayTicket: passenger.delayTicket ?? null,
+    walletPulse: passenger.walletPulse ?? 0,
+    alerts: Array.isArray(passenger.alerts) ? passenger.alerts : [],
+  };
+}
+
+function recoveredPassenger(passenger) {
+  return passenger.offerStatus === "accepted" || passenger.hotelStatus === "claimed";
+}
+
+function delayNoticeFor(passenger) {
+  if (passenger.persona === "misconnect") {
+    return "Connection missed. Customer Service is loading options.";
+  }
+  if (passenger.persona === "connection" && passenger.connection) {
+    return `Tight connection: ${passenger.connection.flight} departs ${passenger.connection.departs} from ${passenger.connection.gate}. Monitor gate change.`;
+  }
+  return "SW 2847 is delayed +25 min. Watch this pass for a gate update.";
+}
+
+function pushNotice(passenger, text) {
+  passenger.alerts = passenger.alerts.filter((alert) => alert !== text);
+  passenger.alerts.unshift(text);
+  passenger.walletPulse = Date.now();
 }
 
 function restorePersistedSession() {
@@ -107,6 +156,10 @@ function buildInitialPassengers() {
       connection: null,
       offer: null,
       offerStatus: null,
+      hotel: null,
+      hotelStatus: null,
+      delayTicket: null,
+      walletPulse: 0,
       alerts: [],
     },
     {
@@ -129,6 +182,10 @@ function buildInitialPassengers() {
       },
       offer: null,
       offerStatus: null,
+      hotel: null,
+      hotelStatus: null,
+      delayTicket: null,
+      walletPulse: 0,
       alerts: [],
     },
     {
@@ -152,6 +209,10 @@ function buildInitialPassengers() {
       },
       offer: null,
       offerStatus: null,
+      hotel: null,
+      hotelStatus: null,
+      delayTicket: null,
+      walletPulse: 0,
       alerts: ["Connection at risk — awaiting rebooking options."],
     },
   ];
@@ -549,7 +610,7 @@ export function updatePassengerMessages(sessionId, body) {
         continue;
       }
       if (template === "rebooking") {
-        if (passenger.persona !== "misconnect" || passenger.offerStatus) continue;
+        if (passenger.persona !== "misconnect" || recoveredPassenger(passenger) || passenger.offerStatus) continue;
         passenger.offer = { flight: "SW 918", route: "MCI → LAS (via DEN)", departs: "17:40", gate: "B6", seat: "12D" };
         passenger.offerStatus = "offered";
         const notice = "New flight option sent to passenger device.";
@@ -633,11 +694,9 @@ export function simulateInboundDelay(sessionId) {
   const c14 = session.gates.find((g) => g.label === "C14");
   if (c14) c14.conflict = true;
   for (const p of session.passengers) {
-    if (p.persona === "connection") {
-      p.alerts = [
-        `Tight connection: ${p.connection.flight} departs ${p.connection.departs} from ${p.connection.gate}. Monitor gate change.`,
-      ];
-    }
+    if (recoveredPassenger(p)) continue;
+    p.delayTicket = delayNoticeFor(p);
+    pushNotice(p, p.delayTicket);
   }
   addActivity(
     session,
@@ -716,16 +775,12 @@ export function offerNewFlight(sessionId, passengerId) {
   const session = sessions.get(sessionId);
   if (!session) return null;
   const pax = session.passengers.find((p) => p.id === passengerId);
-  if (!pax || pax.persona !== "misconnect") return publicState(session);
-  pax.offer = {
-    flight: "SW 918",
-    route: "MCI → LAS (via DEN)",
-    departs: "17:40",
-    gate: "B6",
-    seat: "12D",
-  };
+  if (!pax || pax.persona !== "misconnect" || recoveredPassenger(pax)) return publicState(session);
+  pax.offer = { ...CLASSROOM_OFFER };
   pax.offerStatus = "offered";
-  pax.alerts.unshift("New flight option sent to passenger device.");
+  pax.hotel = null;
+  pax.hotelStatus = null;
+  pushNotice(pax, "New flight option sent to passenger device.");
   addActivity(
     session,
     "Customer Service sent rebooking offer",
@@ -749,13 +804,19 @@ export function acceptOffer(sessionId, token) {
   if (!passengerId) return { error: "invalid_token" };
   const pax = session.passengers.find((p) => p.id === passengerId);
   if (!pax || !pax.offer) return { error: "no_offer", state: publicState(session) };
+  if (pax.hotelStatus === "claimed") {
+    return { error: "hotel_claimed", state: publicState(session), passenger: sanitizePassenger(pax) };
+  }
   pax.offerStatus = "accepted";
   pax.flight = pax.offer.flight;
   pax.route = pax.offer.route;
   pax.gate = pax.offer.gate;
   pax.seat = pax.offer.seat;
   pax.boardingEnds = "17:20";
-  pax.alerts.unshift(`You're confirmed on ${pax.offer.flight}. New boarding pass ready.`);
+  pax.hotel = null;
+  pax.hotelStatus = null;
+  pax.delayTicket = null;
+  pushNotice(pax, `You're confirmed on ${pax.offer.flight}. New boarding pass ready.`);
   addActivity(session, "Passenger accepted rebooking", `${pax.name} confirmed ${pax.offer.flight}.`, "Passenger Demo");
   broadcast(session);
   return { state: publicState(session), passenger: sanitizePassenger(pax) };
@@ -764,6 +825,119 @@ export function acceptOffer(sessionId, token) {
 function sanitizePassenger(pax) {
   const { assignable: _a, ...rest } = pax;
   return rest;
+}
+
+function sendDelayTickets(session) {
+  let sent = 0;
+  for (const passenger of session.passengers) {
+    if (recoveredPassenger(passenger)) continue;
+    passenger.delayTicket = delayNoticeFor(passenger);
+    pushNotice(passenger, passenger.delayTicket);
+    sent += 1;
+  }
+  return sent;
+}
+
+function sendRebookingTickets(session) {
+  const targets = session.passengers.filter(
+    (passenger) => passenger.persona === "misconnect" && !recoveredPassenger(passenger),
+  );
+  for (const passenger of targets) {
+    passenger.offer = { ...CLASSROOM_OFFER };
+    passenger.offerStatus = "offered";
+    passenger.hotel = null;
+    passenger.hotelStatus = null;
+    pushNotice(passenger, "New flight option sent to passenger device.");
+  }
+  return targets;
+}
+
+function sendHotelTickets(session) {
+  const targets = session.passengers.filter(
+    (passenger) => passenger.persona === "misconnect" && !recoveredPassenger(passenger),
+  );
+  for (const passenger of targets) {
+    passenger.hotel = { ...CLASSROOM_HOTEL };
+    passenger.hotelStatus = "offered";
+    passenger.offer = null;
+    passenger.offerStatus = null;
+    pushNotice(passenger, "Hotel reserved near MCI. Open the pass to claim.");
+  }
+  return targets;
+}
+
+export function publishPassengerDemo(sessionId, action) {
+  const session = sessions.get(sessionId);
+  if (!session) return null;
+  const kind = String(action ?? "");
+
+  if (kind === "delay") {
+    const inbound = session.flights.find((flight) => flight.id === "sw2847");
+    if (inbound && !inbound.delayApplied) return simulateInboundDelay(sessionId);
+    const sent = sendDelayTickets(session);
+    if (sent === 0) return publicState(session);
+    addActivity(session, "Delay notice resent", `${sent} phone${sent === 1 ? "" : "s"} without rebooking or hotel.`, "Passenger Demo");
+    broadcast(session);
+    return publicState(session);
+  }
+
+  if (kind === "rebooking") {
+    const targets = sendRebookingTickets(session);
+    if (targets.length === 0) return publicState(session);
+    addActivity(
+      session,
+      "Customer Service sent rebooking offer",
+      `${targets.map((passenger) => passenger.name).join(", ")} · ${CLASSROOM_OFFER.flight} at ${CLASSROOM_OFFER.departs}.`,
+      "Customer Service",
+    );
+    broadcast(session);
+    return publicState(session);
+  }
+
+  if (kind === "hotel") {
+    const targets = sendHotelTickets(session);
+    if (targets.length === 0) return publicState(session);
+    addActivity(
+      session,
+      "Hotel voucher sent",
+      `${targets.map((passenger) => passenger.name).join(", ")} · ${CLASSROOM_HOTEL.name}.`,
+      "Customer Service",
+    );
+    broadcast(session);
+    return publicState(session);
+  }
+
+  return publicState(session);
+}
+
+export function claimHotel(sessionId, token) {
+  const session = sessions.get(sessionId);
+  if (!session) return { error: "session_missing" };
+  let passengerId = null;
+  for (const [id, tok] of session.tokens.entries()) {
+    if (tok === token) {
+      passengerId = id;
+      break;
+    }
+  }
+  if (!passengerId) return { error: "invalid_token" };
+  const pax = session.passengers.find((passenger) => passenger.id === passengerId);
+  if (!pax || !pax.hotel || pax.hotelStatus !== "offered") {
+    return { error: "no_hotel", state: session ? publicState(session) : null, passenger: pax ? sanitizePassenger(pax) : null };
+  }
+  if (pax.offerStatus === "accepted") {
+    return { error: "already_rebooked", state: publicState(session), passenger: sanitizePassenger(pax) };
+  }
+  pax.hotelStatus = "claimed";
+  pax.offer = null;
+  pax.offerStatus = null;
+  pax.delayTicket = null;
+  pax.alerts = pax.alerts.filter(
+    (alert) => !/hotel|rebooking|new flight option|tight connection|connection missed|delayed \+25/i.test(alert),
+  );
+  addActivity(session, "Passenger claimed hotel", `${pax.name} claimed ${pax.hotel.name}.`, "Passenger Demo");
+  broadcast(session);
+  return { state: publicState(session), passenger: sanitizePassenger(pax) };
 }
 
 export function joinSession(sessionId, token) {

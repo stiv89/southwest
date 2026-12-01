@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   acceptPassengerOffer,
+  claimPassengerHotel,
   joinPassengerSession,
   passengerStorageKey,
 } from "../lib/simulation/client";
@@ -104,22 +105,52 @@ function TerminalDirections({ fromGate, toGate }: { fromGate: string; toGate: st
   );
 }
 
+function recoveredPassenger(passenger: DemoPassenger) {
+  return passenger.offerStatus === "accepted" || passenger.hotelStatus === "claimed";
+}
+
+function walletBanner(passenger: DemoPassenger) {
+  if (passenger.offerStatus === "accepted") {
+    return passenger.alerts.find((alert) => alert.startsWith("You're confirmed")) ?? `You're confirmed on ${passenger.flight}.`;
+  }
+  if (passenger.hotelStatus === "claimed") return null;
+  if (passenger.offerStatus === "offered" || passenger.hotelStatus === "offered" || passenger.delayTicket) {
+    return passenger.alerts.find((alert) => alert.startsWith("Gate changed")) ?? null;
+  }
+  return passenger.alerts[0] ?? null;
+}
+
 export function PassengerApp() {
   const { sessionId } = params();
   const { passenger, token, error, setPassenger } = usePassengerSession(sessionId);
   const [showDirections, setShowDirections] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  const banner = passenger?.alerts[0] ?? null;
+  const recovered = passenger ? recoveredPassenger(passenger) : false;
+  const banner = passenger ? walletBanner(passenger) : null;
   const prevGate = useMemo(() => (passenger?.gate === "C19" ? "C14" : null), [passenger?.gate]);
   const route = passenger ? splitRoute(passenger.route) : { from: "", to: "" };
   const bars = passenger ? barcodeWidths(`${passenger.id}-${passenger.seat}-${passenger.gate}`) : [];
+  const showDelayTicket = Boolean(passenger?.delayTicket) && !recovered;
+  const showRebooking = passenger?.offer && passenger.offerStatus === "offered" && passenger.hotelStatus !== "claimed";
+  const showHotel = Boolean(passenger?.hotel) && passenger?.hotelStatus === "offered" && passenger.offerStatus !== "accepted";
 
   async function onAcceptOffer() {
     if (!token || !sessionId) return;
     setBusy(true);
     try {
       const result = await acceptPassengerOffer(sessionId, token);
+      setPassenger(result.passenger);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onClaimHotel() {
+    if (!token || !sessionId) return;
+    setBusy(true);
+    try {
+      const result = await claimPassengerHotel(sessionId, token);
       setPassenger(result.passenger);
     } finally {
       setBusy(false);
@@ -237,8 +268,15 @@ export function PassengerApp() {
       ) : null}
       {showDirections && prevGate ? <TerminalDirections fromGate={prevGate} toGate={passenger.gate} /> : null}
 
-      {passenger.offer && passenger.offerStatus === "offered" ? (
-        <section className="wallet-offer">
+      {showDelayTicket ? (
+        <section className="wallet-ticket wallet-ticket--delay" data-testid="delay-ticket" key={`delay-${passenger.walletPulse ?? 0}`}>
+          <h2>Delay notice</h2>
+          <p>{passenger.delayTicket}</p>
+        </section>
+      ) : null}
+
+      {showRebooking && passenger.offer ? (
+        <section className="wallet-offer" data-testid="rebooking-ticket" key={`rebook-${passenger.walletPulse ?? 0}`}>
           <h2>New flight offer</h2>
           <p>
             {passenger.offer.flight} · {passenger.offer.route}
@@ -248,6 +286,20 @@ export function PassengerApp() {
           </p>
           <button type="button" className="btn btn-primary wallet-btn" disabled={busy} onClick={() => void onAcceptOffer()}>
             Accept New Flight
+          </button>
+        </section>
+      ) : null}
+
+      {showHotel && passenger.hotel ? (
+        <section className="wallet-ticket wallet-ticket--hotel" data-testid="hotel-ticket" key={`hotel-${passenger.walletPulse ?? 0}`}>
+          <h2>Hotel stay</h2>
+          <p className="wallet-ticket-title">{passenger.hotel.name}</p>
+          <p>
+            {passenger.hotel.nights} night · {passenger.hotel.checkIn} · {passenger.hotel.milesFromMci} mi from MCI
+          </p>
+          <p>Confirmation {passenger.hotel.confirmation}{passenger.hotel.shuttle ? " · shuttle" : ""}</p>
+          <button type="button" className="btn btn-primary wallet-btn" disabled={busy} onClick={() => void onClaimHotel()}>
+            Claim hotel
           </button>
         </section>
       ) : null}

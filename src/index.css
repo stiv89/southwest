@@ -9060,6 +9060,10 @@ button.gate-lane-label.is-selected {
   box-shadow: 0 20px 50px rgba(10, 16, 28, 0.2);
 }
 
+.passenger-demo-modal.modal-card {
+  max-width: 400px;
+}
+
 .passenger-demo-modal {
   transform: translateY(28px) scale(0.94);
   opacity: 0;
@@ -9073,21 +9077,40 @@ button.gate-lane-label.is-selected {
   opacity: 1;
 }
 
-.passenger-demo-delay {
+.passenger-demo-delay,
+.passenger-demo-actions {
   margin-top: 14px;
   padding-top: 14px;
   border-top: 1px solid var(--line);
 }
 
-.passenger-demo-delay .desk-action {
+.passenger-demo-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.passenger-demo-delay .desk-action,
+.passenger-demo-actions .desk-action {
   width: 100%;
   justify-content: center;
 }
 
-.passenger-demo-delay p {
-  margin: 8px 0 0;
+.passenger-demo-delay p,
+.passenger-demo-actions p {
+  margin: 0 0 4px;
   font-size: 12px;
   color: var(--muted);
+}
+
+.desk-action--hotel {
+  border-color: rgba(14, 116, 144, 0.28);
+  background: linear-gradient(180deg, #ffffff 0%, #ecfeff 100%);
+}
+
+.desk-action--hotel .desk-action-meta {
+  background: rgba(14, 116, 144, 0.12);
+  color: #155e75;
 }
 
 @media (prefers-reduced-motion: reduce) {
