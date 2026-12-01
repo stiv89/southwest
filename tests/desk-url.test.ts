@@ -25,7 +25,7 @@ describe("desk url", () => {
   it("falls back to the department home for an unknown screen", () => {
     expect(parseDeskPath("/station-ops/not-a-screen")).toEqual({
       role: "station-ops",
-      screen: "gate-map",
+      screen: "overview",
     });
     expect(parseDeskPath("/passenger")).toBeNull();
   });
